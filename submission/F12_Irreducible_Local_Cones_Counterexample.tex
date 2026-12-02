@@ -1,0 +1,1039 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+%
+\documentclass[
+  11pt,
+]{article}
+\usepackage{amsmath,amssymb}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{xcolor}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{longtable,booktabs,array}
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\setcounter{secnumdepth}{5}
+\ifLuaTeX
+\usepackage[bidi=basic]{babel}
+\else
+\usepackage[bidi=default]{babel}
+\fi
+\babelprovide[main,import]{american}
+% get rid of language-specific shorthands (see #6817):
+\let\LanguageShortHands\languageshorthands
+\def\languageshorthands#1{}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{fancyhdr}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\setlist{nosep,leftmargin=2em}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem*{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Reversible Entangling Dynamics with Irreducible Local Cones: A Counterexample to F12},pdfauthor={Jing-Hong Han}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Reversible Entangling Dynamics with Irreducible Local Cones}
+\fancyhead[R]{\small Working Paper 1.0.1}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\ifLuaTeX
+  \usepackage{selnolig}  % disable illegal ligatures
+\fi
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdftitle={Reversible Entangling Dynamics with Irreducible Local Cones: A Counterexample to F12},
+  pdfauthor={Jing-Hong Han},
+  pdflang={en-US},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{Reversible Entangling Dynamics with Irreducible Local Cones: A
+Counterexample to F12}
+\author{Jing-Hong Han}
+\date{}
+
+\begin{document}
+\maketitle
+
+\emph{Working Paper · Version 1.0.1}
+
+\section*{Abstract}\label{abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+The 30 November 2026 formulation of Open Quantum Problems entry F12 asks
+whether a finite-dimensional, locally tomographic composite with
+irreducible local state cones and pure-state-transitive local reversible
+groups must admit a probability-preserving linear embedding into
+finite-dimensional complex quantum theory whenever it possesses a reversible transformation that is not of the form
+\(T_A\otimes T_B\), nor of that form composed with a swap when the two
+local systems are isomorphic. We give an explicit counterexample to this
+implication.
+
+Let \(K=D^2\times D^2\) be the Cartesian product of two closed Euclidean
+disks, let \(Q_1,Q_2\) be ordinary complex qubits, and let \(Q_{12}\) be
+the ordinary two-qubit system. We define \[
+ A=K\otimes_{\min}Q_1,\qquad B=Q_2,\qquad
+ AB=K\otimes_{\min}Q_{12}.
+\] The normalized pure-state space of \(A\) is
+\(\mathbb T^2\times S^2\), which is connected. A general
+convex-geometric lemma then proves that the state cone of \(A\) is
+irreducible with respect to direct sums. The qubit cone of \(B\) is
+irreducible for the same reason. Compact connected local groups act
+transitively on the pure states of both systems.
+
+We verify that the proposed composite is a legitimate locally
+tomographic composite in the convex-operational framework: it contains
+every product state, every product effect is valid, and product effects
+span the full dual space. Its reversible group contains a continuous
+path from the identity to a CNOT gate acting on the internal qubit of
+\(A\) and on \(B\). For a pure \(k\in K\), the gate maps a product input to
+\(k\otimes|\Phi^+\rangle\langle\Phi^+|\), whose two-qubit factor is
+Bell-entangled across the prescribed \(A|B\) bipartition. The resulting
+transformation cannot factor as a tensor product of arbitrary linear maps
+on the two local vector spaces. Finally, four selected states of \(K\),
+together with two binary effects whose outcomes are deterministic on the
+four selected preparations, yield a dimension-independent obstruction
+to every finite-dimensional complex quantum state-and-effect
+representation. The obstruction uses only positivity of quantum effects
+and linearity of the state representation; it does not assume that the
+two representing effects commute.
+
+The construction identifies a limitation of the irreducibility condition
+in F12: direct-sum irreducibility does not imply tensor
+indecomposability. The four-state obstruction is related to earlier
+square-gbit non-embeddability arguments. The contribution here is to
+realize this obstruction within a model satisfying the direct-sum
+irreducibility requirement of the 30 November 2026 formulation, while
+also generating genuine bipartite entanglement.
+
+\section{Introduction}\label{introduction}
+
+Generalized probabilistic theories describe physical systems by convex
+sets of states, affine effects, and probability rules. Classical and
+quantum theories are examples, but this framework also permits state
+spaces with geometries that differ from simplices and Bloch balls. The
+convex-operational framework is useful precisely because it allows
+structural principles of quantum theory to be tested without assuming
+Hilbert-space structure at the outset {[}1{]}.
+
+One proposed route to quantum theory is to combine local tomography with
+reversible interactions. Local tomography means that a joint state is
+determined by the statistics of local product measurements. A reversible
+correlating transformation is a reversible transformation of a composite
+that is not a product of local reversible transformations. In quantum
+theory, an entangling unitary such as CNOT provides the standard
+example. Several reconstruction results show that, for particular local
+state spaces and additional continuity assumptions, reversible
+interactions strongly constrain the composite theory {[}3,8--10{]}.
+Related necessary conditions for reversible interaction in non-classical
+theories were established by Richens, Selby, and Al-Safi {[}11{]}.
+
+F12, ``Reversible correlating dynamics beyond quantum theory,'' also
+known as IQOQI Open Quantum Problems entry 42 {[}7{]}, asks for a much
+broader implication. In the immutable source revision dated 30 November
+2026, the local state cones are required to be irreducible: neither cone
+may be expressed as a direct sum of two nonzero cones. We use the
+statement stored in that fixed revision as the precise target of this
+paper, rather than relying on a potentially unsynchronized live
+rendering of the catalogue page. The local reversible groups must act
+transitively on pure states. The composite must be tomographically
+local, contain all product states, and admit product effects. If a
+reversible linear bijection of the composite is not a product map (nor a
+product map followed by a swap in the isomorphic case), the question
+asks whether the entire state-and-effect structure must embed linearly
+into finite-dimensional complex quantum theory {[}6{]}.
+
+The irreducibility condition was added after an earlier contribution
+exhibited non-embeddable examples with reducible local state spaces. The fixed F12 record describes two constructions: first, a
+six-dimensional composite of a three-dimensional square gbit and a
+two-dimensional classical bit; second, a 36-dimensional minimal
+composite of two identical six-dimensional local systems, each
+consisting of a square gbit tensored with a classical bit. These
+constructions use controlled quarter-turns and a four-state square-gadget
+obstruction to quantum embedding {[}5,6{]}. Their local state cones are
+reducible as direct sums, which is why they do not meet the strengthened
+irreducibility requirement. Their gates generate non-product
+correlations; entanglement is not an additional premise of F12. Al-Safi
+and Richens had previously shown that reducible local spaces can support
+nontrivial reversible dynamics in maximally nonlocal composites {[}2{]}.
+
+The present construction addresses the strengthened condition directly.
+Its design has three ingredients:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Retain a four-state affine obstruction.} The product of two
+  disks contains four distinguished pure states whose diagonal sums
+  agree. Two affine effects define binary measurements whose outcomes
+  are deterministic on these four selected preparations.
+\item
+  \textbf{Make the local pure-state set connected.} Replacing the square
+  by \(D^2\times D^2\) changes the full pure-state set to a torus.
+  Tensoring with a qubit gives \(\mathbb T^2\times S^2\), which is
+  connected and therefore forces direct-sum irreducibility.
+\item
+  \textbf{Put an interacting quantum degree of freedom inside one local
+  system.} The first local system contains a qubit factor. CNOT acts on
+  that factor and the qubit constituting the second local system,
+  producing genuine entanglement across the prescribed bipartition.
+\end{enumerate}
+
+These ingredients serve different logical purposes. Connectedness proves
+irreducibility; the internal qubit factors provide reversible entangling
+dynamics; and the four-state affine relation obstructs quantum
+state-and-effect representation. The four-state mechanism itself is not
+claimed as new. The point is that all three features coexist in one
+construction satisfying the stated F12 hypotheses.
+
+The rest of the paper is organized as follows. Section 2 fixes the
+mathematical framework and conventions. Section 3 defines the local
+systems and their composite. Section 4 classifies the local pure states
+and proves direct-sum irreducibility and transitivity. Section 5
+verifies product-state inclusion, product-effect validity, and local
+tomography. Section 6 constructs and analyzes the CNOT dynamics. Section
+Section 7 proves non-embeddability. Section 8 assembles the main theorem
+and verifies the F12 hypotheses. Section 9 discusses the scope and
+limitations, and Section 10 concludes.
+
+\section{Mathematical framework and
+conventions}\label{mathematical-framework-and-conventions}
+
+A finite-dimensional convex-operational system will be specified by a
+real finite-dimensional vector space \(V\), a closed, pointed,
+generating cone \(C\subset V\), and a linear functional \(u\in V^*\)
+that is strictly positive on \(C\setminus\{0\}\). Its normalized state
+space is \[
+ \Omega=\{x\in C:u(x)=1\}.
+\] The full effect interval is \[
+ \operatorname{Eff}(C,u)=\{e\in V^*:0\leq e(x)\leq u(x)\text{ for all }x\in C\}.
+\] The linear-embedding language used below is consistent with the
+state-and-effect embedding framework studied by Müller and Garner
+{[}4{]}. A measurement is a finite family of effects whose sum is \(u\).
+Write
+\(\operatorname{Aut}(C,u)=\{g\in GL(V):g(C)=C,\ u\circ g=u\}\)
+for the group of normalization-preserving cone automorphisms. The
+physically allowed reversible transformations are specified by a
+subgroup \(G\leq\operatorname{Aut}(C,u)\); we do not identify this
+subgroup with the full cone-automorphism group. This distinction is
+operationally important: matrix transposition preserves the
+positive-semidefinite cone and trace on a single qubit, but its one-sided
+extension does not preserve positivity on all bipartite states.
+
+For cones \(C_1\subset V_1\) and \(C_2\subset V_2\), the minimal tensor
+cone is \[
+ C_1\otimes_{\min}C_2
+ =\operatorname{cone}\{x\otimes y:x\in C_1,\ y\in C_2\}.
+\] When the normalized bases of the factors are compact, its normalized
+base is the convex hull of normalized product states. In finite
+dimensions this base is compact. If the factors are generating, product
+vectors span the tensor-product vector space, so the minimal tensor cone
+is generating as well.
+
+A cone is \textbf{direct-sum irreducible} if it cannot be written as
+\(C=C_1\oplus C_2\), where \(C_1,C_2\) are nonzero cones in
+complementary subspaces. This is the meaning of irreducibility used in
+the 30 November 2026 F12 formulation {[}6{]}. It is distinct from tensor
+indecomposability. In particular, a direct-sum-irreducible cone may
+still be a nontrivial minimal tensor product.
+
+A composite of systems \(A\) and \(B\) is locally tomographic when its
+real vector space is identified with \(V_A\otimes_{\mathbb R}V_B\) and
+product effects span the full dual space. We will prove the stronger
+statement that every product of local effects is a valid effect on our
+composite.
+
+\section{The local systems and the
+composite}\label{the-local-systems-and-the-composite}
+
+\subsection{The product-of-disks
+system}\label{the-product-of-disks-system}
+
+Let \[
+ K=D^2\times D^2
+ =\{(z,w)\in\mathbb C^2:|z|\leq1,\ |w|\leq1\},
+\] where each complex coordinate represents two real coordinates. Its
+homogenized vector space is \[
+ V_K=\mathbb R\oplus\mathbb C\oplus\mathbb C\cong\mathbb R^5,
+\] with cone and normalization functional \[
+ C_K=\{(t,z,w):t\geq0,\ |z|\leq t,\ |w|\leq t\},
+ \qquad u_K(t,z,w)=t.
+\] The normalized base is exactly \(K\). The cone is closed and pointed.
+It is generating because the normalized base has nonempty interior in
+the affine hyperplane \(t=1\), so its linear span is all of \(V_K\).
+
+The extreme points of \(K\) are \[
+ \operatorname{Ext}(K)
+ =\{(z,w):|z|=|w|=1\}
+ \cong S^1\times S^1=\mathbb T^2.
+\] To see this, if either coordinate lies in the interior of its disk,
+it can be varied in two opposite directions along a chord, so the point
+is not extreme. Conversely, if both coordinates lie on their unit
+circles, extremality in each disk forces both coordinates in any convex
+decomposition to equal the original coordinates.
+
+The group \(SO(2)\times SO(2)\) acts on \(K\) by independent rotations
+of \(z\) and \(w\). It is compact and connected, preserves \(C_K\) and
+\(u_K\), and acts transitively on \(\operatorname{Ext}(K)\).
+
+\subsection{Qubit systems}\label{qubit-systems}
+
+Let \(Q_1\) and \(Q_2\) be ordinary complex qubits. For each qubit, \[
+ V_Q=\operatorname{Herm}(2),\qquad C_Q=\operatorname{PSD}(2),
+ \qquad u_Q(\rho)=\operatorname{tr}\rho,
+\] so \(\dim_{\mathbb R}V_Q=4\). Its normalized pure states are rank-one
+projections, parametrized by the Bloch sphere \(S^2\). Unitary
+conjugation acts transitively on them. We write \(PU(2)\) for the
+projective unitary group acting by conjugation.
+
+Let \(Q_{12}\) denote the ordinary two-qubit system, with vector space
+\(\operatorname{Herm}(4)\), positive-semidefinite cone, and trace
+normalization. Thus \[
+ \dim_{\mathbb R}\operatorname{Herm}(4)=16.
+\]
+
+\subsection{Definition of the two local systems and their
+composite}\label{definition-of-the-two-local-systems-and-their-composite}
+
+Define \[
+ \boxed{A=K\otimes_{\min}Q_1,\qquad B=Q_2,}
+\] and define the composite by \[
+ \boxed{AB=K\otimes_{\min}Q_{12}.}
+\] The local and composite cones are therefore \[
+ C_A=C_K\otimes_{\min}\operatorname{PSD}(2),\qquad
+ C_B=\operatorname{PSD}(2),
+\] \[
+ C_{AB}=C_K\otimes_{\min}\operatorname{PSD}(4).
+\] Their normalization functionals are \[
+ u_A=u_K\otimes\operatorname{tr}_1,\qquad
+ u_B=\operatorname{tr}_2,\qquad
+ u_{AB}=u_K\otimes\operatorname{tr}_{12}=u_A\otimes u_B.
+\] All systems are equipped with their full dual effect intervals. Their
+real vector-space dimensions are \[
+ \dim V_A=5\cdot4=20,\qquad
+ \dim V_B=4,\qquad
+ \dim V_{AB}=5\cdot16=80.
+\] The same compact-base argument shows that \(C_A\) is closed and
+pointed; it is generating because products of spanning normalized states
+span \(V_A\). The cone \(C_B\) is the usual positive-semidefinite cone.
+Thus both local objects are proper cones defining finite-dimensional
+convex-operational systems.
+
+The canonical real-linear isomorphism \[
+ \operatorname{Herm}(4)\cong
+ \operatorname{Herm}(2)\otimes_{\mathbb R}\operatorname{Herm}(2)
+\] identifies \[
+ V_{AB}=V_K\otimes\operatorname{Herm}(2)\otimes\operatorname{Herm}(2)
+ \cong V_A\otimes_{\mathbb R}V_B,
+\] and \(80=20\cdot4\), as required by local tomography.
+
+The composite is deliberately not the minimal tensor product of the two
+full local systems \(A\) and \(B\). It contains the minimal product cone
+\(C_A\otimes_{\min}C_B\), but it also contains states in which the
+internal qubits \(Q_1\) and \(Q_2\) are entangled. This is allowed by
+the F12 formulation, which asks for a tomographically local composite
+containing all product states and admitting product effects; it does not
+prescribe a unique tensor cone.
+
+The normalized base of \(C_{AB}\) is the convex hull of the compact set
+\[
+ \{k\otimes\rho_{12}:k\in K,\ \rho_{12}\in\mathcal D(\mathbb C^2\otimes\mathbb C^2)\}.
+\] It is compact. The cone over this base is closed: if a sequence
+\(r_n\omega_n\) converges, applying the normalization functional shows
+that \(r_n\) is bounded; compactness of the base then gives a convergent
+subsequence of \(\omega_n\). The cone is pointed because the product
+normalization \(u_K\otimes\operatorname{tr}\) is strictly positive on
+its nonzero generators, and it is generating because the normalized
+states of each factor span their respective vector spaces. Thus \(AB\)
+is itself a finite-dimensional convex-operational system.
+
+\section{Local pure states, transitivity, and
+irreducibility}\label{local-pure-states-transitivity-and-irreducibility}
+
+\subsection{Pure states of a minimal tensor
+product}\label{pure-states-of-a-minimal-tensor-product}
+
+\begin{lemma}[Pure states of a minimal tensor product]\label{lem:pure-min}
+Let \(C_1,C_2\) be finite-dimensional proper cones with compact normalized bases \(\Omega_1,\Omega_2\). The pure normalized states of the minimal tensor product are exactly the products of pure normalized states of the factors:
+\[
+ \operatorname{Ext}(\operatorname{conv}(\Omega_1\otimes\Omega_2))
+ =\operatorname{Ext}(\Omega_1)\otimes\operatorname{Ext}(\Omega_2).
+\]
+\end{lemma}
+
+\begin{proof}
+The normalized base of the minimal tensor product is the convex hull of the compact set of normalized product states. Every extreme point of the convex hull of a compact set belongs to the generating set: an extreme point expressed as a finite convex combination can only have positive-weight terms equal to itself. Hence every pure state of the minimal tensor product is a product state.
+
+If either factor of a product state is non-extreme, a nontrivial convex decomposition of that factor induces one of the product, so the product is not pure. Conversely, suppose \(x\in\Omega_1\) and \(y\in\Omega_2\) are pure and
+\[
+ x\otimes y=\sum_jp_j\sigma_j,\qquad p_j>0,\quad\sum_jp_j=1,
+\]
+where each \(\sigma_j\) belongs to the minimal tensor product. Expand each \(\sigma_j\) as a convex combination of normalized product states. Taking the first and second marginals gives convex decompositions of the pure states \(x\) and \(y\). Every positive-weight product term must therefore have both marginals equal to \(x\) and \(y\), and hence must equal \(x\otimes y\). Thus \(x\otimes y\) is extreme. \(\square\)
+\end{proof}
+
+Applying Lemma \ref{lem:pure-min} gives \[
+ \operatorname{Pure}(A)
+ =\{k\otimes P:k\in\operatorname{Ext}(K),\ P\text{ rank one}
+ \}\cong\mathbb T^2\times S^2.
+\] In particular, \(\operatorname{Pure}(A)\) is connected (indeed, path
+connected).
+
+\subsection{Connected pure-state sets force direct-sum
+irreducibility}\label{connected-pure-state-sets-force-direct-sum-irreducibility}
+
+\begin{lemma}[Connected-extreme-set criterion]\label{lem:connected-irreducible}
+Let \(C\subset V\) be a finite-dimensional closed, pointed, generating cone, and let \(u\) be strictly positive on \(C\setminus\{0\}\). Assume that the normalized base \(\Omega=\{x\in C:u(x)=1\}\) is compact. If \(\operatorname{Ext}(\Omega)\) is connected, then \(C\) is direct-sum irreducible.
+\end{lemma}
+
+\begin{proof}
+Suppose that \(C=C_1\oplus C_2\), where \(C_1,C_2\) are nonzero pointed cones in complementary subspaces \(V_1,V_2\). Let \(\pi_i:V\to V_i\) be the corresponding linear projections. For \(x\in C\), the decomposition \(x=\pi_1x+\pi_2x\) has \(\pi_i x\in C_i\). Define the continuous function
+\[
+ \lambda:\Omega\to[0,1],\qquad \lambda(x)=u(\pi_1x).
+\]
+Since \(u(x)=1\), we also have \(1-\lambda(x)=u(\pi_2x)\).
+
+If \(x\in\operatorname{Ext}(\Omega)\) and both projections are nonzero, strict positivity of \(u\) gives \(0<\lambda(x)<1\), and
+\[
+ x=\lambda(x)\frac{\pi_1x}{\lambda(x)}
+ +(1-\lambda(x))\frac{\pi_2x}{1-\lambda(x)}
+\]
+is a nontrivial convex decomposition into distinct normalized states. This contradicts extremality. Hence
+\[
+ \lambda(\operatorname{Ext}(\Omega))\subseteq\{0,1\}.
+\]
+
+It remains to see that both values occur. Each nonzero summand has a nonempty compact normalized base
+\[
+ \Omega_i=\{x\in C_i:u(x)=1\}.
+\]
+Indeed, each \(C_i\) is closed as the intersection of \(C\) with its summand subspace; strict positivity of \(u\) makes its normalized base bounded, and hence compact in finite dimensions. The set \(\Omega_i\) is a face of \(\Omega\): if a convex combination of two normalized states has zero projection onto the other summand, pointedness of that summand forces both states to have zero projection there. For completeness, boundedness follows by contradiction: if \(x_n\in C_i\) with \(u(x_n)=1\) and \(\|x_n\|\to\infty\), a convergent subsequence of \(x_n/\|x_n\|\) would give a nonzero element of \(C_i\) on which \(u\) vanishes. In finite dimensions, each nonempty compact convex set has an extreme point. Since \(\Omega_i\) is a face, an extreme point of \(\Omega_i\) is an extreme point of \(\Omega\). On \(\Omega_1\), \(\lambda=1\); on \(\Omega_2\), \(\lambda=0\). Thus the continuous image \(\lambda(\operatorname{Ext}(\Omega))\) contains both 0 and 1.
+
+This is impossible because a continuous image of a connected set is connected, whereas the only connected subsets of \(\{0,1\}\) are singletons. Therefore no such direct-sum decomposition exists. \(\square\)
+\end{proof}
+
+\begin{theorem}[Local irreducibility and pure-state transitivity]\label{thm:local}
+The local state cones \(C_A\) and \(C_B\) are direct-sum irreducible. Moreover, compact connected groups of reversible transformations act transitively on their pure states.
+\end{theorem}
+
+\begin{proof}
+For \(A\), Lemma \ref{lem:pure-min} gives \(\operatorname{Pure}(A)\cong\mathbb T^2\times S^2\), a connected space. Lemma \ref{lem:connected-irreducible} therefore proves that \(C_A\) is direct-sum irreducible.
+
+For \(B\), the normalized pure-state space is the Bloch sphere \(S^2\), which is connected, so the same lemma proves irreducibility of \(C_B\).
+
+We specify the physically allowed local reversible groups to be
+\(G_A=(SO(2)\times SO(2))\times PU(2)\) and \(G_B=PU(2)\). The
+group \(G_A\) acts on \(A\) by independent rotations of the two disk
+coordinates and unitary conjugation on \(Q_1\). Each factor acts
+transitively on its corresponding pure-state factor, so \(G_A\) acts
+transitively on \(\mathbb T^2\times S^2\). It is compact and
+connected. The group \(G_B\) acts transitively on the pure states of
+\(B\) and is compact and connected. Both are subgroups of their
+respective normalization-preserving cone-automorphism groups. \(\square\)
+\end{proof}
+
+\section{Composite consistency and local
+tomography}\label{composite-consistency-and-local-tomography}
+
+\subsection{Inclusion of all product
+states}\label{inclusion-of-all-product-states}
+
+Let \(\alpha\in\Omega_A\) and \(\beta\in\Omega_B\). Since \(\alpha\)
+belongs to the normalized base of
+\(C_K\otimes_{\min}\operatorname{PSD}(2)\), it can be written as a
+finite convex combination \[
+ \alpha=\sum_i p_i\,k_i\otimes\rho_i.
+\] Writing \(\beta=\sigma\), we obtain \[
+ \alpha\otimes\beta
+ =\sum_i p_i\,k_i\otimes(\rho_i\otimes\sigma).
+\] Each \(\rho_i\otimes\sigma\) is a two-qubit density operator, so
+every term belongs to the normalized base of \(C_{AB}\). Hence every
+\(A|B\) product state is an allowed composite state.
+
+\subsection{Every product effect is
+valid}\label{every-product-effect-is-valid}
+
+\begin{lemma}[Product-effect validity]\label{lem:product-effects}
+For every local effect \(e\in\operatorname{Eff}(C_A,u_A)\) and every local effect \(F\in\operatorname{Eff}(C_B,u_B)\), the product functional \(e\otimes F\) is a valid effect on \(AB\):
+\[
+ 0\leq(e\otimes F)(\omega)\leq1
+ \quad\text{for every }\omega\in\Omega_{AB}.
+\]
+\end{lemma}
+
+\begin{proof}
+Fix a normalized state \(k\in K\). The slice
+\[
+ \varphi_k:\operatorname{Herm}(2)\to\mathbb R,
+ \qquad \varphi_k(X)=e(k\otimes X)
+\]
+is a valid qubit effect: for every qubit density operator \(\rho\), the defining inequalities \(0\leq e\leq u_A\) give
+\[
+ 0\leq\varphi_k(\rho)\leq1.
+\]
+By homogeneity, for every positive-semidefinite \(X\) we have \(0\leq\varphi_k(X)\leq\operatorname{tr}X\). By self-duality of the positive-semidefinite cone, there is a Hermitian operator \(E_k\) such that
+\[
+ \varphi_k(X)=\operatorname{tr}(E_kX),\qquad 0\leq E_k\leq I_2.
+\]
+Likewise, the qubit effect \(F\) is represented by an operator, also denoted \(F\), with \(0\leq F\leq I_2\).
+
+Under the real-linear identification
+\[
+ V_{AB}=V_K\otimes\operatorname{Herm}(2)\otimes\operatorname{Herm}(2),
+\]
+for every two-qubit density operator \(\rho_{12}\), including an entangled one, we have
+\[
+ (e\otimes F)(k\otimes\rho_{12})
+ =\operatorname{tr}[(E_k\otimes F)\rho_{12}].
+\]
+Since
+\[
+ 0\leq E_k\otimes F\leq I_2\otimes I_2,
+\]
+the value lies in \([0,1]\). The normalized base of \(C_{AB}\) is the convex hull of the generators \(k\otimes\rho_{12}\). Linearity and convexity extend the same bounds to every normalized composite state. Thus \(e\otimes F\) is a valid composite effect. \(\square\)
+\end{proof}
+
+The proof is deliberately performed on arbitrary two-qubit density
+operators, not only on product states. This is essential because the
+composite includes entangled states of \(Q_1Q_2\).
+
+\subsection{Local tomography}\label{local-tomography}
+
+The normalized states of each local system span its real vector space.
+Indeed, the local cones are generating and every nonzero cone element is
+a positive multiple of a normalized state. The full effect interval also
+spans the dual space. To see this, let \(h\in V_A^*\). Since the
+normalized state space is compact, \(h\) is bounded on it. Therefore,
+for sufficiently small \(\varepsilon>0\), \[
+ \frac12u_A+\varepsilon h\in\operatorname{Eff}(C_A,u_A),
+ \qquad \frac12u_A\in\operatorname{Eff}(C_A,u_A),
+\] so \(h\) belongs to the linear span of the effect interval. The same
+argument applies to \(B\).
+
+It follows that the linear span of product effects is \[
+ \operatorname{span}(\operatorname{Eff}_A\otimes\operatorname{Eff}_B)
+ =V_A^*\otimes V_B^*
+ \cong V_{AB}^*.
+\] Thus product-effect statistics determine every composite state
+uniquely, and the composite is locally tomographic.
+
+If \(\{e_i\}\) and \(\{f_j\}\) are local measurements, Lemma
+\ref{lem:product-effects} shows that each \(e_i\otimes f_j\) is a valid
+effect. Moreover, \[
+ \sum_{i,j}e_i\otimes f_j
+ =\Big(\sum_i e_i\Big)\otimes\Big(\sum_j f_j\Big)
+ =u_A\otimes u_B=u_{AB}.
+\] Hence products of local measurements are valid normalized
+measurements.
+
+\begin{remark}[Position between minimal and maximal composites]
+The composite contains all product states, so \(C_A\otimes_{\min}C_B\subseteq C_{AB}\). Lemma \ref{lem:product-effects} shows that every product effect is nonnegative on \(C_{AB}\). More explicitly, define
+\[
+ C_A\otimes_{\max}C_B:=\{x:(\alpha\otimes\beta)(x)\geq0\text{ for all }\alpha\in C_A^*,\beta\in C_B^*\}.
+\]
+For any \(\alpha\in C_A^*\), compactness of \(\Omega_A\) makes \(\alpha\) bounded on \(\Omega_A\); choosing \(c>0\) at least as large as this bound gives \(\alpha/c\in[0,u_A]\). The same applies to \(\beta\in C_B^*\). Thus positivity for all product effects implies positivity for all product positive functionals, which is the defining condition for the maximal tensor cone. Hence \(C_{AB}\subseteq C_A\otimes_{\max}C_B\), and the proposed cone is a valid intermediate locally tomographic composite. It is not the minimal tensor cone across the full \(A|B\) split.
+\end{remark}
+
+\section{Reversible entangling
+dynamics}\label{reversible-entangling-dynamics}
+
+\subsection{Extension of local reversible
+transformations}\label{extension-of-local-reversible-transformations}
+
+Choose the physically allowed composite reversible group
+\[
+ G_{AB}=(SO(2)\times SO(2))\times PU(4),
+\]
+acting by independent rotations on \(K\) and unitary conjugation on
+\(Q_{12}\). The assignment
+\[
+\iota:G_A\times G_B\longrightarrow G_{AB},\qquad
+\iota\bigl(((R_1,R_2),[U_1]),[U_2]\bigr)
+=((R_1,R_2),[U_1\otimes U_2])
+\]
+is an injective group homomorphism: a tensor product \(U_1\otimes U_2\) is scalar only when both factors are scalar. Under the real-linear identification
+\(V_{AB}\cong V_A\otimes_{\mathbb R}V_B\), it implements the product
+action \(g_A\otimes g_B\). Thus every product of allowed local reversible
+transformations is an allowed composite reversible transformation. Each element of \(G_{AB}\),
+together with its inverse, preserves the joint state cone \(C_{AB}\) and
+the normalization functional \(u_{AB}\).
+
+\subsection{CNOT as a reversible composite
+transformation}\label{cnot-as-a-reversible-composite-transformation}
+
+In the ordered computational basis
+\((|00\rangle,|01\rangle,|10\rangle,|11\rangle)\), define \[
+ U_{\mathrm{CNOT}}=
+ \begin{pmatrix}
+ 1&0&0&0\\
+ 0&1&0&0\\
+ 0&0&0&1\\
+ 0&0&1&0
+ \end{pmatrix}.
+\] This unitary is Hermitian and satisfies \(U_{\mathrm{CNOT}}^2=I_4\).
+Let \[
+ \operatorname{Ad}_U(\rho)=U\rho U^\dagger,
+ \qquad
+ T=\operatorname{id}_{V_K}\otimes\operatorname{Ad}_{U_{\mathrm{CNOT}}}.
+\] Because unitary conjugation preserves the positive-semidefinite cone,
+both \(T\) and \(T^{-1}=T\) preserve \(C_{AB}\). Hence \(T\) is a linear
+reversible transformation of the composite.
+
+The transformation is continuously reachable from the identity. Since
+\(U_{\mathrm{CNOT}}\) is a Hermitian involution, the path \[
+ U(t)=\exp\!\left[-\frac{i\pi t}{2}(I_4-U_{\mathrm{CNOT}})\right],
+ \qquad 0\leq t\leq1,
+\] satisfies \(U(0)=I_4\) and \(U(1)=U_{\mathrm{CNOT}}\). Every \(U(t)\)
+is unitary, so
+\(\operatorname{id}_{V_K}\otimes\operatorname{Ad}_{U(t)}\) is a
+continuous path of reversible composite transformations.
+
+For any pure normalized state \(k\in K\), \[
+ (k\otimes|+\rangle\langle+|)\otimes|0\rangle\langle0|
+ \xmapsto{\ T\ }
+ k\otimes|\Phi^+\rangle\langle\Phi^+|,
+\] where \[
+ |+\rangle=\frac{|0\rangle+|1\rangle}{\sqrt2},
+ \qquad
+ |\Phi^+\rangle=\frac{|00\rangle+|11\rangle}{\sqrt2}.
+\] The input is a product state across \(A|B\). The output is entangled
+across \(A|B\). To see this explicitly, consider the local discard map
+\(\mathcal D_K=u_K\otimes\operatorname{id}_{Q_1}\) on side \(A\). It is
+positive and normalization preserving. If the output were separable
+across \((KQ_1)|Q_2\), applying \(\mathcal D_K\) on the first side would
+produce a separable state of \(Q_1Q_2\). Instead, \[
+ (\mathcal D_K\otimes\operatorname{id}_{Q_2})\big(k\otimes|\Phi^+\rangle\langle\Phi^+|\big)=|\Phi^+\rangle\langle\Phi^+|,
+\] and the Bell state is entangled. Therefore \(T\) creates bipartite
+entanglement from a product input.
+
+\subsection{The CNOT transformation is not a product
+map}\label{the-cnot-transformation-is-not-a-product-map}
+
+\begin{lemma}[Non-product property]\label{lem:not-product}
+There do not exist linear maps \(T_A:V_A\to V_A\) and \(T_B:V_B\to V_B\) such that \(T=T_A\otimes T_B\).
+\end{lemma}
+
+\begin{proof}
+Suppose that \(T=T_A\otimes T_B\). Fix a nonzero normalized \(k\in K\), and let \(I_1,I_2\) and \(X_1,X_2\) denote the identity and Pauli-\(X\) operators on the two qubits. CNOT fixes the two-qubit identity, so
+\[
+ T_A(k\otimes I_1)\otimes T_B(I_2)
+ =(k\otimes I_1)\otimes I_2.
+\]
+Both sides are nonzero simple tensors. Uniqueness of the factors of a nonzero simple tensor up to a scalar implies that \(T_B(I_2)\) is proportional to \(I_2\).
+
+But CNOT conjugation also satisfies
+\[
+ U_{\mathrm{CNOT}}(X_1\otimes I_2)U_{\mathrm{CNOT}}^\dagger
+ =X_1\otimes X_2.
+\]
+Applying the assumed factorization to \((k\otimes X_1)\otimes I_2\) gives
+\[
+ T_A(k\otimes X_1)\otimes T_B(I_2)
+ =(k\otimes X_1)\otimes X_2,
+\]
+which requires \(T_B(I_2)\) to be proportional to \(X_2\). Since \(I_2\) and \(X_2\) are linearly independent, this is impossible. \(\square\)
+\end{proof}
+
+This argument rules out factorization even when \(T_A,T_B\) are allowed
+to be arbitrary linear maps, not necessarily positive or reversible.
+Moreover, \(\dim V_A=20\neq4=\dim V_B\), so the swap exception in F12 is
+inapplicable.
+
+\section{Obstruction to finite-dimensional complex quantum
+embedding}\label{obstruction-to-finite-dimensional-complex-quantum-embedding}
+
+\subsection{The four selected states and binary
+measurements}\label{the-four-selected-states-and-deterministic-effects}
+
+For \(a,b\in\{0,1\}\), choose four pure states of \(K\): \[
+ k_{ab}=(1,z_a,w_b),\qquad z_a=2a-1,\quad w_b=2b-1.
+\] Here \(z_a,w_b\) are real points on the unit circle. They satisfy the
+affine parallelogram identity \[
+ \boxed{k_{00}+k_{11}=k_{01}+k_{10}.}
+ \tag{7.1}
+\] All four points are pure because both disk coordinates have unit
+modulus. The four pure states lie on the torus. Their convex hull is a
+square in the normalized state space; this square is only a finite
+witness and does not describe the entire pure-state space. Define two affine effects on \(K\) by \[
+ e_K(t,z,w)=\frac{t+\operatorname{Re}z}{2},
+ \qquad
+ f_K(t,z,w)=\frac{t+\operatorname{Re}w}{2}.
+\] Because \(|z|,|w|\leq t\) on \(C_K\), \[
+ 0\leq e_K\leq u_K,\qquad 0\leq f_K\leq u_K.
+\] The effects \(e_K\) and \(f_K\) are the first-outcome effects of
+the binary measurements
+\[
+ M_e=\{e_K,u_K-e_K\},\qquad M_f=\{f_K,u_K-f_K\}.
+\]
+At the four selected states their outcomes are deterministic and return
+the two binary coordinates:
+\[
+ e_K(k_{ab})=a,\qquad f_K(k_{ab})=b.
+\] Equivalently, \[
+\begin{array}{c|cc}
+\text{state}&e_K&f_K\\\hline
+k_{00}&0&0\\
+k_{01}&0&1\\
+k_{10}&1&0\\
+k_{11}&1&1
+\end{array}
+\] Lift them to effects of \(A\) by \[
+ e_A=e_K\otimes u_{Q_1},\qquad
+ f_A=f_K\otimes u_{Q_1},
+\] and then to product effects of \(AB\) by tensoring with \(u_{Q_2}\).
+Their validity follows directly from Lemma \ref{lem:product-effects}.
+
+Fix the two-qubit pure state \(\tau=|00\rangle\langle00|\), and define
+four normalized composite states \[
+ \omega_{ab}=k_{ab}\otimes\tau.
+\] Equation (7.1) gives \[
+ \omega_{00}+\omega_{11}=\omega_{01}+\omega_{10}.
+ \tag{7.2}
+\] The lifted effects satisfy \[
+ e_{AB}(\omega_{ab})=a,\qquad
+ f_{AB}(\omega_{ab})=b.
+ \tag{7.3}
+\] Thus the four states obey one affine relation, and every pair of
+distinct preparations is perfectly distinguished by at least one of the
+two binary measurements.
+
+\subsection{A support lemma for quantum
+effects}\label{a-support-lemma-for-quantum-effects}
+
+\begin{lemma}[Deterministic quantum probabilities force orthogonal supports]\label{lem:support}
+Let \(D\) be a density operator and let \(0\leq X\leq I\) be a quantum effect. Then
+\[
+ \operatorname{tr}(XD)=0
+ \quad\Longrightarrow\quad
+ \operatorname{supp}(D)\subseteq\ker X,
+ \tag{7.4}
+\]
+and
+\[
+ \operatorname{tr}(XD)=1
+ \quad\Longrightarrow\quad
+ \operatorname{supp}(D)\subseteq\ker(I-X).
+ \tag{7.5}
+\]
+In particular, a state giving probability zero and a state giving probability one for the same effect have orthogonal supports.
+\end{lemma}
+
+\begin{proof}
+Since \(X,D\geq0\),
+\[
+ \operatorname{tr}(XD)
+ =\operatorname{tr}(D^{1/2}XD^{1/2})
+ =\|X^{1/2}D^{1/2}\|_2^2.
+\]
+If the trace is zero, then \(X^{1/2}D^{1/2}=0\), so the range of \(D^{1/2}\), which is the support of \(D\), lies in \(\ker X\). This proves (7.4). If \(\operatorname{tr}(XD)=1\), then \(\operatorname{tr}D=1\) implies \(\operatorname{tr}((I-X)D)=0\), and (7.4) applied to \(I-X\) proves (7.5). Finally, because \(X\) is Hermitian, its eigenspaces for eigenvalues 0 and 1 are orthogonal. \(\square\)
+\end{proof}
+
+\subsection{The non-embedding theorem}\label{the-non-embedding-theorem}
+
+\begin{definition}[Probability-preserving quantum state-and-effect representation]
+A finite-dimensional complex quantum state-and-effect representation of the composite consists, in particular, of a real-linear map
+\[
+ \Phi:V_{AB}\longrightarrow\operatorname{Herm}(\mathcal H)
+\]
+for a finite-dimensional complex Hilbert space \(\mathcal H\), such that normalized states of the model are mapped to density operators and every model effect \(g\) is represented by a quantum effect \(\widehat g\), \(0\leq\widehat g\leq I\), satisfying
+\[
+ g(\omega)=\operatorname{tr}(\widehat g\,\Phi(\omega))
+\]
+for every normalized composite state \(\omega\). No linearity of the assignment from model effects to quantum effects is needed for our argument: we use only the representing effects for the two fixed model effects in (7.3). The F12 conclusion asks for such a representation with \(\mathcal H\) a tensor-product Hilbert space and with the state embedding injective.
+\end{definition}
+
+\begin{theorem}[Four-state non-embeddability]\label{thm:nonembed}
+The composite \(AB\), together with its full effect structure, admits no probability-preserving linear state-and-effect representation into any finite-dimensional complex quantum theory. In particular, it admits no embedding of the type required by F12.
+\end{theorem}
+
+\begin{proof}
+Assume such a representation exists. Write
+\[
+ D_{ab}=\Phi(\omega_{ab}).
+\]
+Each \(D_{ab}\) is a density operator. Let \(X\) and \(Y\) be quantum effects representing the two valid model effects \(e_{AB}\) and \(f_{AB}\). Then
+\[
+ 0\leq X,Y\leq I,
+ \qquad
+ \operatorname{tr}(XD_{ab})=a,
+ \qquad
+ \operatorname{tr}(YD_{ab})=b.
+ \tag{7.6}
+\]
+
+Take any two distinct bit strings \(ab\neq a'b'\). They differ in at least one coordinate. If they differ in the first coordinate, one of the two corresponding states has \(X\)-expectation zero and the other has \(X\)-expectation one. Lemma \ref{lem:support} then implies that their supports are orthogonal. If they differ in the second coordinate, the same conclusion follows using \(Y\). Thus the four supports
+\[
+ \operatorname{supp}(D_{00}),\quad
+ \operatorname{supp}(D_{01}),\quad
+ \operatorname{supp}(D_{10}),\quad
+ \operatorname{supp}(D_{11})
+\]
+are pairwise orthogonal. No commutativity assumption on \(X\) and \(Y\) is used.
+
+By linearity of \(\Phi\), the affine relation (7.2) implies
+\[
+ D_{00}+D_{11}=D_{01}+D_{10}.
+ \tag{7.7}
+\]
+Let \(P_{00}\) be the support projection of \(D_{00}\). Multiply (7.7) by \(P_{00}\) and take the trace. Since the four supports are pairwise orthogonal and \(D_{00}\) has unit trace, we obtain
+\[
+ 1+0=0+0,
+\]
+a contradiction. Therefore no such representation exists. The proof does not use the dimension of \(\mathcal H\), except that the stated F12 target is finite-dimensional. It also does not use injectivity of \(\Phi\); the contradiction rules out even a non-injective linear state-and-effect representation satisfying the displayed probability constraints. In fact, because (7.2) is an equality of two convex averages of normalized states, the same contradiction already follows for an affine state map on the normalized state space. \(\square\)
+\end{proof}
+
+The argument is a state-and-effect obstruction, not merely a statement
+that the composite cone has a different shape. The two binary
+measurements, whose outcomes are deterministic on the four selected
+preparations, force four pairwise orthogonal quantum supports, while the
+affine parallelogram identity forces a nontrivial equality between sums
+of the corresponding density operators. These two requirements are
+incompatible.
+
+\section{Main theorem and verification against
+F12}\label{main-theorem-and-verification-against-f12}
+
+\begin{theorem}[Counterexample to the irreducible-local-cone formulation of F12]\label{thm:main}
+There exist finite-dimensional convex-operational systems \(A\) and \(B\), together with a locally tomographic composite \(AB\), satisfying all the hypotheses of the 30 November 2026 irreducible-local-cone formulation of F12, such that:
+
+1. both local state cones are direct-sum irreducible;
+2. compact connected local reversible groups act transitively on the pure states of each local system;
+3. the composite contains every product state and admits every product effect;
+4. for every \(g_A\in G_A\) and \(g_B\in G_B\), the product
+   transformation \(g_A\otimes g_B\) belongs to \(G_{AB}\);
+5. the composite has a reversible linear transformation that is not a product map (and that creates entanglement from a product input); and
+6. the composite, with its effects, has no probability-preserving linear embedding into finite-dimensional complex quantum theory.
+\end{theorem}
+
+\begin{proof}
+The systems are defined in Section 3. Theorem \ref{thm:local} proves local direct-sum irreducibility and pure-state transitivity. Section 5 proves inclusion of all product states, validity of all product effects, and local tomography. Section 6 constructs the reversible CNOT transformation, proves that it creates entanglement, and Lemma \ref{lem:not-product} shows that it is not a product of local linear maps. Theorem \ref{thm:nonembed} rules out the required quantum state-and-effect embedding. All properties hold for the same systems and the same composite. \(\square\)
+\end{proof}
+
+For clarity, the witnesses for the F12 hypotheses are summarized below.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+F12 requirement
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Witness in the construction
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Finite-dimensional compact convex local state spaces &
+\(K\otimes_{\min}Q_1\) and \(Q_2\) \\
+Irreducible local cones & Connected pure-state sets
+\(\mathbb T^2\times S^2\) and \(S^2\), via Lemma
+\ref{lem:connected-irreducible} \\
+Local pure-state transitivity & \((SO(2)\times SO(2))\times PU(2)\) and
+\(PU(2)\) \\
+Composite contains all product states & Expansion of an arbitrary state
+of \(A\) into minimal product generators \\
+Product effects are valid & Lemma \ref{lem:product-effects} \\
+Local tomography & Product effects span \(V_{AB}^*\) \\
+Extension of local reversible transformations & The specified inclusion \(G_A\times G_B\hookrightarrow G_{AB}\) \\
+Non-product reversible transformation & CNOT; Lemma
+\ref{lem:not-product} \\
+No quantum state-and-effect embedding & Theorem \ref{thm:nonembed} \\
+\end{longtable}
+
+\section{Discussion, scope, and
+limitations}\label{discussion-scope-and-limitations}
+
+The construction separates direct-sum irreducibility from tensor
+indecomposability. The cone
+\(C_A=C_K\otimes_{\min}\operatorname{PSD}(2)\) is irreducible with
+respect to direct sums, but it has a nontrivial tensor factor \(Q_1\).
+The global interaction acts on this internal qubit and on \(Q_2\),
+leaving the factor \(K\) untouched. The local state space remains
+non-quantum because of the product-of-disks factor, and the four-state
+effect structure prevents the full composite from being represented
+inside complex quantum theory.
+
+This distinction is exactly where the strengthened F12 assumption leaves
+room for the present construction. Direct-sum irreducibility excludes
+classical direct-sum sectors, but it does not exclude internal tensor
+factors. A stronger conjecture could require local tensor
+indecomposability, or could require every nontrivial local degree of
+freedom to participate in the global interaction. Such requirements are
+not part of the fixed F12 statement addressed here, and this paper makes
+no claim about those stronger variants.
+
+The four-state obstruction is related to earlier exact
+non-embeddability results for the square gbit. Müller and Garner prove
+that the square gbit cannot be exactly embedded into complex quantum
+theory {[}4{]}, and Wang uses a related four-state square-gadget in the
+earlier reducible-local-space contribution to F12 {[}5{]}. We do not
+claim novelty for the underlying affine four-state geometry. The
+contribution of the present construction is to place this obstruction
+inside a local system whose complete pure-state space is connected and
+whose state cone is therefore direct-sum irreducible, while retaining a
+continuous reversible interaction that genuinely entangles the two
+parties.
+
+The result concerns exact state-and-effect embeddability. It does not
+establish computational advantage over quantum theory, does not classify
+all locally tomographic composites, and does not settle versions of F12
+with stronger assumptions. The analytic arguments are given in full in
+this paper. The accompanying Python script checks selected
+finite-dimensional algebraic identities only; it is not a proof of the
+cone-theoretic statements and is not a Lean formalization. At the fixed
+catalogue revision, the entry is still marked ``improved''. The
+construction has not been independently refereed or accepted by the F12
+maintainers.
+
+\section{Conclusion}\label{conclusion}
+
+We have constructed a finite-dimensional convex-operational composite
+with direct-sum-irreducible local state cones, compact connected
+pure-state-transitive local reversible groups, local tomography, valid
+product states and effects, and a reversible non-product transformation
+that creates Bell entanglement. Nevertheless, a four-state affine
+relation together with two binary measurements that have deterministic
+outcomes on the four selected preparations rules out every
+finite-dimensional complex quantum state-and-effect representation.
+
+The essential lesson is precise: \textbf{direct-sum irreducibility does
+not imply tensor indecomposability}. Under the irreducibility definition
+used in the 30 November 2026 formulation of F12, the proposed
+embeddability implication therefore has a counterexample.
+
+\section*{Reproducibility and AI-use
+statements}\label{reproducibility-and-ai-use-statements}
+\addcontentsline{toc}{section}{Reproducibility and AI-use statements}
+
+The supplementary script \texttt{f12\_checks.py} uses exact SymPy
+arithmetic to check the four-state affine identity, the binary-measurement
+outcome values on the selected preparations, the CNOT conjugation
+identities, the Bell-state output, the continuous unitary path endpoint,
+and the vector-space dimensions. These
+checks are supplementary and do not replace the analytic proofs. No Lean
+formalization is included in this version.
+
+ChatGPT (GPT-6.2) assisted with mathematical exploration, proof
+development, exact algebraic checks, and manuscript preparation.
+
+\section*{References}\label{references}
+\addcontentsline{toc}{section}{References}
+
+{[}1{]} J. Barrett, ``Information processing in generalized
+probabilistic theories,'' \emph{Physical Review A} \textbf{75}, 032304
+(2007). DOI:
+\href{https://doi.org/10.1103/PhysRevA.75.032304}{10.1103/PhysRevA.75.032304};
+arXiv: \href{https://arxiv.org/abs/quant-ph/0508211}{quant-ph/0508211}.
+
+{[}2{]} S. W. Al-Safi and J. Richens, ``Reversibility and the structure
+of the local state space,'' \emph{New Journal of Physics} \textbf{17},
+123001 (2015). DOI:
+\href{https://doi.org/10.1088/1367-2630/17/12/123001}{10.1088/1367-2630/17/12/123001};
+arXiv: \href{https://arxiv.org/abs/1508.03491}{1508.03491}.
+
+{[}3{]} G. de la Torre, L. Masanes, A. J. Short, and M. P. Müller,
+``Deriving quantum theory from its local structure and reversibility,''
+\emph{Physical Review Letters} \textbf{109}, 090403 (2012). DOI:
+\href{https://doi.org/10.1103/PhysRevLett.109.090403}{10.1103/PhysRevLett.109.090403};
+arXiv: \href{https://arxiv.org/abs/1110.5482}{1110.5482}.
+
+{[}4{]} M. P. Müller and A. J. P. Garner, ``Testing Quantum Theory by
+Generalizing Noncontextuality,'' \emph{Physical Review X} \textbf{13},
+041001 (2023). DOI:
+\href{https://doi.org/10.1103/PhysRevX.13.041001}{10.1103/PhysRevX.13.041001};
+arXiv: \href{https://arxiv.org/abs/2112.09719}{2112.09719}.
+
+{[}5{]} X. Wang, ``F12: Explicit non-embeddable counterexamples and Lean
+4 formalization,'' Open Quantum Problems, GitHub issue \#37 (29 November
+2026).
+\url{https://github.com/jpbruneton/open_quantum_problems/issues/37}.
+
+{[}6{]} Open Quantum Problems, ``F12: Reversible correlating dynamics
+beyond quantum theory,'' formulation restated 30 November 2026.
+\url{https://openquantumproblems.com/p/F12}. Fixed source revision and
+exact statement:
+\href{https://github.com/jpbruneton/open_quantum_problems/blob/9245c4e77c29db3ddf597df56de6a9d0ead04f0b/app/data/cat-foundations.js\#L377}{cat-foundations.js,
+commit 9245c4e77c29db3ddf597df56de6a9d0ead04f0b, line 377}.
+
+{[}7{]} IQOQI Vienna, ``Reversible dynamics on composite systems,'' Open
+Quantum Problems, Problem 42.
+\url{https://oqp.iqoqi.oeaw.ac.at/reversible-dynamics-on-composite-systems/}.
+
+{[}8{]} D. Gross, M. Müller, R. Colbeck, and O. C. O. Dahlsten, ``All
+reversible dynamics in maximally nonlocal theories are trivial,''
+\emph{Physical Review Letters} \textbf{104}, 080402 (2010). arXiv:
+\href{https://arxiv.org/abs/0910.1840}{0910.1840}.
+
+{[}9{]} L. Masanes, M. P. Müller, D. Pérez-García, and R. Augusiak,
+``Entanglement and the three-dimensionality of the Bloch ball,''
+\emph{Journal of Mathematical Physics} \textbf{55}, 122203 (2014).
+arXiv: \href{https://arxiv.org/abs/1111.4060}{1111.4060}.
+
+{[}10{]} M. Krumm and M. P. Müller, ``Quantum computation is the unique
+reversible circuit model for which bits are balls,'' \emph{npj Quantum
+Information} \textbf{5}, 7 (2019). arXiv:
+\href{https://arxiv.org/abs/1804.05736}{1804.05736}.
+
+{[}11{]} J. G. Richens, J. H. Selby, and S. W. Al-Safi, ``Entanglement
+is Necessary for Emergent Classicality in All Physical Theories,''
+\emph{Physical Review Letters} \textbf{119}, 080503 (2017). DOI:
+\href{https://doi.org/10.1103/PhysRevLett.119.080503}{10.1103/PhysRevLett.119.080503};
+arXiv: \href{https://arxiv.org/abs/1610.00682}{1610.00682}.
+
+\end{document}

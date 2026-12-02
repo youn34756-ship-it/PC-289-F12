@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this working paper or its accompanying checks, please cite it as follows."
+title: "Reversible Entangling Dynamics with Irreducible Local Cones: A Counterexample to F12"
+authors:
+  - family-names: Han
+    given-names: Jing-Hong
+version: 1.0.1
+type: article
+abstract: >-
+  This working paper proposes a finite-dimensional generalized probabilistic
+  theory satisfying the 30 November 2026 irreducible-local-cone formulation
+  of Open Quantum Problems entry F12 while admitting no probability-preserving
+  linear state-and-effect representation in finite-dimensional complex
+  quantum theory.
+keywords:
+  - generalized probabilistic theories
+  - quantum foundations
+  - local tomography
+  - irreducible cones
+  - reversible dynamics
+  - entanglement
+  - quantum embedding
