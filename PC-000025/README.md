@@ -61,7 +61,11 @@
 
 ## 题源与已有结果
 
-2026-12-03 查阅。官网收录状态为 open，证据等级 E1。官方征题仓库公开 issue 标题和相关文献检索中未找到同一各向同性假设下已经证明的 \(1/2\) 全半径界。文献中紧致度同时有 \(m/r\) 与 \(2m/r\) 两种约定，本证明全程采用题目的 \(2m/r\)。
+PC-25 已有同题的公开 Lean 证明。Evan Schöpke（gaiapunk）的证明包提交于北京时间 2026-12-03 17:27，随后在 Physics Commons 提交了同一全半径定理 `isotropic_compactness_lt_half` 的完整解和 L4 满分记录。2026-12-03 查阅时，项目方的独立重跑正在排队。[对方的固定版本](https://github.com/gaiapunk/ATUF-Public/tree/308195d52be55764feeacd4b3cdb4c16c7231f67/research/openrsi/pc-25) · [官方受理记录 #132](https://github.com/OpenRSI-Foundation/physics-commons/issues/132)
+
+OpenRSI 的 D38 也记录了连续分布轮廓条件下的 Lean 证明，得到每个正半径上 `2m(r)/r ≤ 0.49963`。[D38 成果记录](https://openrsi.foundation/openrsi-physics/#D38)
+
+本仓库归档另一份通过 PC-25 本地官方检查器的证明。验收覆盖的结论是每个正半径都有 `2m(r)/r < 1/2`。较强的有理数上界见上文的纸面论证。本仓库不主张首解。[本次验收记录](formal/verdict.json)
 
 - [Physics Commons 原题](https://openrsi.foundation/openrsi-physics/#commons/p/PC-000025)
 - [题库引用的 Rein 综述](https://arxiv.org/abs/2305.02098)
