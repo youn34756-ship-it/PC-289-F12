@@ -1,0 +1,1 @@
+{"valid": true, "level": "A", "milestone": "L4", "score": 1, "message": "accepted 1/1: ['uniform_polynomial_amortized_cnot_cost']; time all:67s"}
