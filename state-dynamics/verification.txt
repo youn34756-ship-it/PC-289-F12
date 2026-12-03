@@ -1,0 +1,13 @@
+Lean (version 4.35.0, x86_64-w64-windows-gnu, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)
+Mathlib 56a005855ea17e0b0958f73ec801ae140b0a1679
+Solution.lean SHA-256 a4f1d0c18bc580a8569482a108af4805331252e0f4772d3e1b221d72126e34c1
+lean -j1 counterexample/Solution.lean
+Exit code 0
+'PC289Proof.refutes_registered_PC289' depends on axioms: [propext, Classical.choice, Quot.sound]
+Physics Commons affirmative comparator verdict: not obtained
+
+Public submission
+submission/Solution.lean SHA-256 b82d03920e4eb39675c6f615c589a880a9bbca61059387cdba2565e3f378eab8
+lean -j1 submission/Solution.lean
+Exit code 0
+'PC289Proof.two_qubit_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]

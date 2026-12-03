@@ -1,0 +1,14 @@
+name = "pc289counterexample"
+defaultTargets = ["PC289"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4.git"
+rev = "56a005855ea17e0b0958f73ec801ae140b0a1679"
+
+[[lean_lib]]
+name = "PC289"
+
+[[lean_lib]]
+name = "F12"
+srcDir = ".lake/pc289-support"
