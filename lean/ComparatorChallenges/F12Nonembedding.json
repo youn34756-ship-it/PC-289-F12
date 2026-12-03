@@ -1,0 +1,14 @@
+{
+  "challenge_module": "ComparatorChallenges.F12Nonembedding",
+  "solution_module": "F12.Model",
+  "theorem_names": [
+    "F12.no_quantum_embedding"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": false
+}

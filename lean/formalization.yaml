@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+project:
+  name: "PC-289-F12"
+  description: "Lean certificates for the disk-pair and qubit construction."
+  authors: ["Jing-Hong Han"]
+  license: "NOASSERTION"
+sources:
+  - title: "Reversible Entangling Dynamics with Irreducible Local Cones: A Counterexample to F12"
+    authors: ["Jing-Hong Han"]
+    id: ../submission/F12_Irreducible_Local_Cones_Counterexample.pdf
+    type: article
+status:
+  scope: "See docs/F12.md for the mathematical statements and their correspondence with the manuscript."
+  main_results:
+    - comparator_config: ComparatorChallenges/F12.json
+      declaration: F12.counterexample
+      file: F12/Main.lean
+    - comparator_config: ComparatorChallenges/F12Nonembedding.json
+      declaration: F12.no_quantum_embedding
+      file: F12/Model.lean
+automation:
+  methods:
+    - method: agent
+review:
+  status: unchecked
