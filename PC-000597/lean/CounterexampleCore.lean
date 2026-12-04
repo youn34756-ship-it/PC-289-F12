@@ -645,7 +645,8 @@ theorem orbitalTensor_overlap {N : ℕ} {ι : Type*}
     (∫ x, orbitalTensor u a x * orbitalTensor u b x) =
       ∏ i, ∫ y, u (a i) y * u (b i) y := by
   simp_rw [orbitalTensor, ← Finset.prod_mul_distrib]
-  exact integral_fintype_prod_volume_eq_prod _
+  exact integral_fintype_prod_volume_eq_prod
+    (fun (i : Fin N) (y : Position) => u (a i) y * u (b i) y)
 
 /-- When the one-particle orbitals are orthonormal, the actual tensor
     wave functions have Kronecker-delta Gram matrix. -/
