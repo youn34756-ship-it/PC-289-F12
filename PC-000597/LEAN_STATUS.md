@@ -39,3 +39,7 @@ The last two print-axioms checks report the unconditional collapse theorem and t
 ## Scope
 
 The official supplied checker targets the affirmative proposition. Our result proves the negation of that proposition, not the affirmative theorem, and requires a separate negative-target checker or organizer review for official acceptance. This independent CI success is not an official PC verification level, peer review, or priority guarantee. Nuclear charges may be arbitrarily small positive real numbers and spin multiplicity may grow, exactly as permitted by the supplied statement.
+
+## Standalone submission verification
+
+`submission/Solution.lean` contains the unchanged official definitions and the complete negation proof. [Run 47339156395](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47339156395) successfully built `Solution` (9051 jobs), and its final `#print axioms pc597_refutation` reports `[propext, Classical.choice, Quot.sound]`. The independent modular audit also passed all 502 declarations. The full standalone verification transcript is in `check_output.txt`. This is not a verdict of the official affirmative-only comparator.
