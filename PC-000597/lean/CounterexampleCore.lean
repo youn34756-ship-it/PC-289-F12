@@ -1177,3 +1177,164 @@ end PC000597
 #print axioms PC000597.linearTensor_testWaveFunction
 #print axioms PC000597.testWaveFunction_memLp
 #print axioms PC000597.linearTensor_testWaveFunction_antisymmetric
+
+namespace PC000597
+
+/-- Count the occupation in terms of indicator functions, now with the
+    real-valued cast fixed explicitly. -/
+theorem occupationCount_real_sum {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (j : ι) :
+    (occupationCount a j : ℝ) = ∑ i : Fin N, if a i = j then 1 else 0 := by
+  unfold occupationCount
+  exact (Finset.sum_boole (R := ℝ) (fun i : Fin N => a i = j) Finset.univ).symm
+
+/-- Adding an electron in orbital r increments precisely that occupation. -/
+theorem occupationCount_cons {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (r : ι) (a : Fin N → ι) (j : ι) :
+    occupationCount (Fin.cons r a) j =
+      occupationCount a j + if r = j then 1 else 0 := by
+  have h₁ := occupationCount_real_sum (Fin.cons r a) j
+  have h₂ := occupationCount_real_sum a j
+  rw [Fin.sum_univ_succ] at h₁
+  simp only [Fin.cons_zero, Fin.cons_succ] at h₁
+  by_cases h : r = j
+  · simp only [h, if_true] at h₁ ⊢
+    exact_mod_cast (show (occupationCount (Fin.cons r a) j : ℝ) =
+      (occupationCount a j : ℝ) + 1 by linarith)
+  · simp only [h, if_false, add_zero] at h₁ ⊢
+    exact_mod_cast (h₁.trans h₂.symm)
+
+/-- Removing one specified particle changes the required occupation vector
+    by one unit in its orbital. -/
+def removeOccupation {ι : Type*} [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) : ι → ℕ :=
+  fun j => n j - if r = j then 1 else 0
+
+theorem occupationWeight_cons {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (a : Fin N → ι) :
+    occupationWeight n (Fin.cons r a) =
+      if 0 < n r then occupationWeight (removeOccupation n r) a else 0 := by
+  classical
+  unfold occupationWeight
+  by_cases hr : 0 < n r
+  · rw [if_pos hr]
+    have he : (fun j => occupationCount (Fin.cons r a) j) = n ↔
+        (fun j => occupationCount a j) = removeOccupation n r := by
+      constructor
+      · intro h
+        funext j
+        have hj := congrFun h j
+        rw [occupationCount_cons] at hj
+        unfold removeOccupation
+        omega
+      · intro h
+        funext j
+        have hj := congrFun h j
+        rw [occupationCount_cons]
+        unfold removeOccupation at hj
+        by_cases heq : r = j
+        · subst j
+          simp only [if_true] at hj ⊢
+          omega
+        · simp [heq] at hj ⊢
+          exact hj
+    rw [if_congr he rfl rfl]
+  · rw [if_neg hr]
+    apply if_neg
+    intro h
+    have h' := congrFun h r
+    rw [occupationCount_cons] at h'
+    simp at h'
+    omega
+
+/-- The contribution of all assignments with the first orbital fixed. -/
+def headMultiplicity {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) : ℝ :=
+  ∑ a : Fin N → ι, occupationWeight n (Fin.cons r a)
+
+theorem headMultiplicity_eq {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) :
+    headMultiplicity (N := N) n r =
+      if 0 < n r then occupationMultiplicity (N := N) (removeOccupation n r) else 0 := by
+  unfold headMultiplicity
+  simp_rw [occupationWeight_cons]
+  by_cases h : 0 < n r <;> simp [h, occupationMultiplicity]
+
+/-- The exact multiplicity recursion for a fixed pair of orbitals. -/
+theorem pair_headMultiplicity_eq {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) :
+    (∑ a : Fin N → ι, occupationWeight n (Fin.cons r (Fin.cons s a))) =
+      if 0 < n r ∧ 0 < removeOccupation n r s then
+        occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)
+      else 0 := by
+  simp_rw [occupationWeight_cons]
+  by_cases hr : 0 < n r <;>
+    by_cases hs : 0 < removeOccupation n r s <;>
+    simp [hr, hs, occupationMultiplicity]
+
+/-- Exact finite reduced two-body coefficient, obtained by summing over the
+    common spectator assignment (not an assumed creation-operator rule). -/
+def pairReducedCoefficient {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+2) → ι) → ℝ) (r s t w : ι) : ℝ :=
+  ∑ a : Fin N → ι,
+    c (Fin.cons r (Fin.cons s a)) * d (Fin.cons t (Fin.cons w a))
+
+/-- If the two removed occupations leave distinct spectator occupation
+    vectors, the reduced two-body coefficient vanishes. -/
+theorem pairReducedCoefficient_occupation_selection
+    {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hne : removeOccupation (removeOccupation n r) s ≠
+      removeOccupation (removeOccupation m t) w) :
+    pairReducedCoefficient (N := N)
+      (fun a => occupationWeight n a)
+      (fun a => occupationWeight m a) r s t w = 0 := by
+  classical
+  unfold pairReducedCoefficient
+  apply Finset.sum_eq_zero
+  intro a _
+  simp only [occupationWeight_cons]
+  split_ifs with hr hs ht hw
+  all_goals try simp
+  let p := removeOccupation (removeOccupation n r) s
+  let q := removeOccupation (removeOccupation m t) w
+  change occupationWeight p a * occupationWeight q a = 0
+  by_cases h : (fun j => occupationCount a j) = p
+  · have h' : (fun j => occupationCount a j) ≠ q := by
+      intro hh
+      exact hne (h.symm.trans hh)
+    have hz : occupationWeight q a = 0 := if_neg h'
+    rw [hz,mul_zero]
+  · have hz : occupationWeight p a = 0 := if_neg h
+    rw [hz,zero_mul]
+
+/-- If the spectator occupations coincide, the unnormalized matrix element
+    is exactly their multiplicity, rather than an independent hypothesis. -/
+theorem pairReducedCoefficient_occupation_match
+    {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s)
+    (ht : 0 < m t) (hw : 0 < removeOccupation m t w)
+    (he : removeOccupation (removeOccupation n r) s =
+      removeOccupation (removeOccupation m t) w) :
+    pairReducedCoefficient (N := N)
+      (fun a => occupationWeight n a)
+      (fun a => occupationWeight m a) r s t w =
+      occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s) := by
+  classical
+  unfold pairReducedCoefficient occupationMultiplicity
+  simp_rw [occupationWeight_cons, if_pos hr, if_pos hs, if_pos ht, if_pos hw, ← he]
+  apply Finset.sum_congr rfl
+  intro a _
+  unfold occupationWeight
+  split <;> norm_num
+
+end PC000597
+
+#print axioms PC000597.occupationCount_real_sum
+#print axioms PC000597.occupationCount_cons
+#print axioms PC000597.occupationWeight_cons
+#print axioms PC000597.headMultiplicity_eq
+#print axioms PC000597.pair_headMultiplicity_eq
+#print axioms PC000597.pairReducedCoefficient_occupation_selection
+#print axioms PC000597.pairReducedCoefficient_occupation_match
