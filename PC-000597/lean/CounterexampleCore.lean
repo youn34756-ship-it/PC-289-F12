@@ -2908,3 +2908,168 @@ end PC000597
 #print axioms PC000597.pairedSingleMean_excited
 #print axioms PC000597.pairedSingleMean_total
 #print axioms PC000597.pairedSingleMean_condensate
+
+namespace PC000597
+
+def pairedPairScaled (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K)) : ℝ :=
+  (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+    pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r s t w
+
+theorem sectorPair_swap_left {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m s r t w = sectorPair (N := N) n m r s t w := by
+  rw [sectorPair_formula n m s r t w hn hm,
+    sectorPair_formula n m r s t w hn hm,
+    pairRemainder_swap n s r,pairCount_swap n s r]
+  simp only [pairValid_swap n s r]
+
+theorem sectorPair_swap_right {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s w t = sectorPair (N := N) n m r s t w := by
+  rw [sectorPair_formula n m r s w t hn hm,
+    sectorPair_formula n m r s t w hn hm,
+    pairRemainder_swap m w t,pairCount_swap m w t]
+  simp only [pairValid_swap m w t]
+
+theorem pairedPairScaled_swap_left (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a s r t w = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_swap_left _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+theorem pairedPairScaled_swap_right (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a r s w t = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_swap_right _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+theorem pairedPairScaled_reverse (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K)) :
+    pairedPairScaled N K a t w r s = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled pairReducedCoefficient
+  congr 1
+  apply Finset.sum_congr rfl
+  intro b _
+  ring
+
+theorem pairedPairScaled_one_excited (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) none none none = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a (some j) none none none j hN (by simp),mul_zero]
+
+/-- Three excited slots always contain a mode whose parity changes. -/
+theorem pairedPairScaled_three_excited (N K : ℕ) (a : ℝ) (j k l : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a none (some j) (some k) (some l) = 0 := by
+  unfold pairedPairScaled
+  have hz : pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) none (some j) (some k) (some l) = 0 := by
+    by_cases hjk : j = k
+    · subst k
+      by_cases hjl : j = l
+      · subst l
+        apply pairedCoeff_parity_zero N K a none (some j) (some j) (some j) j hN
+        simp
+      · apply pairedCoeff_parity_zero N K a none (some j) (some j) (some l) l hN
+        simp [hjl]
+    · by_cases hjl : j = l
+      · subst l
+        apply pairedCoeff_parity_zero N K a none (some j) (some k) (some j) k hN
+        simp [hjk]
+      · apply pairedCoeff_parity_zero N K a none (some j) (some k) (some l) j hN
+        simp [Ne.symm hjk,Ne.symm hjl]
+  rw [hz,mul_zero]
+
+theorem pairedPairScaled_mixed_ne_zero (N K : ℕ) (a : ℝ) (j k : Fin K)
+    (hjk : j ≠ k) (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a none (some j) none (some k) = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a none (some j) none (some k) j hN
+    (by simp [Ne.symm hjk]),mul_zero]
+
+theorem pairedPairScaled_pair_ne_zero (N K : ℕ) (a : ℝ) (j k : Fin K)
+    (hjk : j ≠ k) (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) (some k) none none = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a (some j) (some k) none none j hN
+    (by simp [Ne.symm hjk]),mul_zero]
+
+theorem pairedPairScaled_diagonal (N K : ℕ) (a : ℝ) (r s : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a r s r s = pairedDiagonalSum (N+2) K a r s :=
+  pairedCoeff_diagonal N K a r s hN
+
+theorem pairedPairScaled_pair (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) (some j) none none =
+      pairedExcitationSum (N+2) K a j :=
+  pairedCoeff_pair_excitation N K a j hN
+
+/-- Real two-body integrals are unchanged when bra and ket are exchanged. -/
+theorem twoBodyOrbitalMatrix_reverse {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s t w : ι) :
+    twoBodyOrbitalMatrix u W t w r s = twoBodyOrbitalMatrix u W r s t w := by
+  unfold twoBodyOrbitalMatrix
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+theorem twoBodyOrbitalMatrix_coordinate_swap {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (hW : ∀ z, W z.swap = W z)
+    (r s t w : ι) :
+    twoBodyOrbitalMatrix u W s r w t = twoBodyOrbitalMatrix u W r s t w := by
+  unfold twoBodyOrbitalMatrix
+  let f (z : Position × Position) :=
+    W z * (u s z.1 * u w z.1) * (u r z.2 * u t z.2)
+  change (∫ z, f z ∂(volume.prod volume)) = _
+  rw [← integral_prod_swap]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  dsimp [f]
+  rw [hW]
+  ring
+
+/-- The off-diagonal pairing integral is exactly the exchange integral. -/
+theorem twoBodyOrbitalMatrix_pair_exchange {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s : ι) :
+    twoBodyOrbitalMatrix u W s s r r = twoBodyOrbitalMatrix u W r s s r := by
+  unfold twoBodyOrbitalMatrix
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+end PC000597
+
+#print axioms PC000597.sectorPair_swap_left
+#print axioms PC000597.sectorPair_swap_right
+#print axioms PC000597.pairedPairScaled_swap_left
+#print axioms PC000597.pairedPairScaled_swap_right
+#print axioms PC000597.pairedPairScaled_reverse
+#print axioms PC000597.pairedPairScaled_one_excited
+#print axioms PC000597.pairedPairScaled_three_excited
+#print axioms PC000597.pairedPairScaled_mixed_ne_zero
+#print axioms PC000597.pairedPairScaled_pair_ne_zero
+#print axioms PC000597.pairedPairScaled_diagonal
+#print axioms PC000597.pairedPairScaled_pair
+#print axioms PC000597.twoBodyOrbitalMatrix_reverse
+#print axioms PC000597.twoBodyOrbitalMatrix_coordinate_swap
+#print axioms PC000597.twoBodyOrbitalMatrix_pair_exchange
