@@ -2381,3 +2381,105 @@ end PC000597
 #print axioms PC000597.pairedSector_pair_excitation_condition
 #print axioms PC000597.pairedSector_pair_excitation
 #print axioms PC000597.pairedCoeff_pair_excitation
+
+namespace PC000597
+
+/-- With m fixed, the condensate occupation divided by the total number
+    tends to one. All arithmetic here uses the actual natural occupations. -/
+theorem occupation_ratio_tendsto_one (m : ℕ) :
+    Tendsto (fun n : ℕ => ((n-m : ℕ) : ℝ) / (n : ℝ)) atTop (𝓝 1) := by
+  have h := tendsto_const_nhds.sub (tendsto_const_div_atTop_nhds_zero_nat (m : ℝ))
+  have h' : Tendsto (fun n : ℕ => 1-(m : ℝ)/(n : ℝ)) atTop (𝓝 1) := by
+    simpa using h
+  apply h'.congr'
+  filter_upwards [eventually_ge_atTop (max m 1)] with n hn
+  have hm : m ≤ n := (le_max_left _ _).trans hn
+  have hnpos : 0 < n := lt_of_lt_of_le Nat.zero_lt_one ((le_max_right _ _).trans hn)
+  have hnR : (n : ℝ) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt hnpos)
+  rw [Nat.cast_sub hm, sub_div, div_self hnR]
+
+/-- The exact pair transfer matrix element grows linearly with total N. -/
+theorem condensate_pair_factor_tendsto (m : ℕ) :
+    Tendsto (fun n : ℕ =>
+      Real.sqrt (((n-m : ℕ) : ℝ)*((n-m-1 : ℕ) : ℝ)) / (n : ℝ))
+      atTop (𝓝 1) := by
+  have h₁ := occupation_ratio_tendsto_one m
+  have h₂ := occupation_ratio_tendsto_one (m+1)
+  have h : Tendsto (fun n : ℕ =>
+      Real.sqrt ((((n-m : ℕ) : ℝ)/(n : ℝ)) *
+        (((n-(m+1) : ℕ) : ℝ)/(n : ℝ)))) atTop (𝓝 1) := by
+    simpa using (h₁.mul h₂).sqrt
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (1 : ℕ)] with n hn
+  have hnR : 0 ≤ (n : ℝ) := by positivity
+  rw [div_mul_div_comm, ← pow_two, Real.sqrt_div (by positivity),
+    Real.sqrt_sq hnR, Nat.sub_sub]
+
+/-- The scalar finite-N pairing expression obtained in the preceding theorem. -/
+def pairedExcitationSum (N K : ℕ) (a : ℝ) (j : Fin K) : ℝ :=
+  ∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+    (pairedAmplitude a (insert j S) * pairedAmplitude a S) *
+      (Real.sqrt 2 * Real.sqrt
+        (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)))
+
+/-- Equation (8): the pairing term per particle has its strictly
+    negative limit for positive a. -/
+theorem pairedExcitationSum_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedExcitationSum N K a j / (N : ℝ))
+      atTop (𝓝 (-Real.sqrt 2 * a/(1+a^2))) := by
+  classical
+  let P := ((Finset.univ : Finset (Fin K)).erase j).powerset
+  let f (S : Finset (Fin K)) := pairedAmplitude a (insert j S) * pairedAmplitude a S
+  have hlim (S : Finset (Fin K)) :
+      Tendsto (fun N : ℕ => f S * (Real.sqrt 2 *
+        (Real.sqrt (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)) / (N : ℝ))))
+        atTop (𝓝 (f S * Real.sqrt 2)) := by
+    simpa only [mul_one] using (tendsto_const_nhds (x := f S)).mul
+      ((tendsto_const_nhds (x := Real.sqrt 2)).mul (condensate_pair_factor_tendsto (2*S.card)))
+  have h : Tendsto (fun N : ℕ => ∑ S ∈ P, f S * (Real.sqrt 2 *
+        (Real.sqrt (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)) / (N : ℝ))))
+      atTop (𝓝 (∑ S ∈ P, f S * Real.sqrt 2)) :=
+    tendsto_finsetSum P (fun S _ => hlim S)
+  have hv : (∑ S ∈ P, f S * Real.sqrt 2) = -Real.sqrt 2*a/(1+a^2) := by
+    rw [← Finset.sum_mul]
+    change (∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      pairedAmplitude a (insert j S) * pairedAmplitude a S) * Real.sqrt 2 = _
+    rw [pairedAmplitude_adjacent_sum]
+    ring
+  rw [hv] at h
+  apply h.congr'
+  filter_upwards [] with N
+  unfold pairedExcitationSum
+  rw [Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro S _
+  dsimp [f]
+  ring
+
+/-- The coefficient extracted from the actual trial wave function, not just
+    the scalar surrogate, satisfies the pair-excitation limit. -/
+theorem pairedCoeff_pair_excitation_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => ((N+1 : ℕ) : ℝ) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none)
+      atTop (𝓝 (-Real.sqrt 2*a/(1+a^2))) := by
+  have h := (pairedExcitationSum_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  have hN' : 2*K ≤ N+2 := by omega
+  have he := pairedCoeff_pair_excitation N K a j hN'
+  change (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none =
+      pairedExcitationSum (N+2) K a j at he
+  change pairedExcitationSum (N+2) K a j / ((N+2 : ℕ) : ℝ) = _
+  rw [← he]
+  have hn : ((N+2 : ℕ) : ℝ) ≠ 0 := by positivity
+  field_simp [hn]
+
+end PC000597
+
+#print axioms PC000597.occupation_ratio_tendsto_one
+#print axioms PC000597.condensate_pair_factor_tendsto
+#print axioms PC000597.pairedExcitationSum_tendsto
+#print axioms PC000597.pairedCoeff_pair_excitation_tendsto
