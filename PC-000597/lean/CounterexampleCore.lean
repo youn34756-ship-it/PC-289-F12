@@ -4958,3 +4958,234 @@ end PC000597
 #print axioms PC000597.zero_covariantDerivative_squaredL2Norm
 #print axioms PC000597.zero_magneticLaplacianForm_real
 #print axioms PC000597.realSpinLift_kinetic_bound
+
+namespace PC000597
+
+theorem coulombKernel_nonneg (z : Position × Position) : 0 ≤ coulombKernel z :=
+  inv_nonneg.mpr (norm_nonneg _)
+
+theorem volume_pair_ae_ne :
+    ∀ᵐ z : Position × Position ∂((volume : Measure Position).prod volume), z.1 ≠ z.2 := by
+  have hs : MeasurableSet {z : Position × Position | z.1 ≠ z.2} :=
+    (measurableSet_eq_fun measurable_fst measurable_snd).compl
+  apply (Measure.ae_prod_mem_iff_ae_ae_mem hs).2
+  exact Filter.Eventually.of_forall (fun x =>
+    ((volume : Measure Position).ae_ne x).mono (fun y hy => Ne.symm hy))
+
+theorem coulombBilinear_nonneg (f g : Position → ℝ)
+    (hf : ∀ x, 0 ≤ f x) (hg : ∀ x, 0 ≤ g x) :
+    0 ≤ coulombBilinear f g :=
+  integral_nonneg (fun z => mul_nonneg (coulombKernel_nonneg z) (mul_nonneg (hf _) (hg _)))
+
+theorem coulombBilinear_swap (f g : Position → ℝ) :
+    coulombBilinear f g = coulombBilinear g f := by
+  unfold coulombBilinear
+  rw [← integral_prod_swap]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  change coulombKernel z * (f z.1 * g z.2) =
+    coulombKernel z.swap * (g z.2 * f z.1)
+  rw [coulombKernel_swap,mul_comm (g z.2)]
+
+/-- A positive unit-mass bump supported in a ball has Coulomb self-energy
+    at least the inverse of the ball diameter. The diagonal is null. -/
+theorem coulombBilinear_self_lower (f : Position → ℝ) (c : Position) (r : ℝ)
+    (hr : 0 < r) (hf : Continuous f) (hc : HasCompactSupport f)
+    (hn : ∀ x, 0 ≤ f x) (hm : (∫ x, f x) = 1)
+    (hz : ∀ x, r ≤ dist x c → f x = 0) :
+    (2*r)⁻¹ ≤ coulombBilinear f f := by
+  have hi := hf.integrable_of_hasCompactSupport hc
+  have hprod : Integrable (fun z : Position × Position => f z.1 * f z.2)
+      (volume.prod volume) := hi.mul_prod hi
+  have hlow : (∫ z : Position × Position,
+      (2*r)⁻¹ * (f z.1 * f z.2) ∂(volume.prod volume)) = (2*r)⁻¹ := by
+    rw [integral_const_mul,integral_prod_mul,hm,mul_one,mul_one]
+  rw [← hlow]
+  apply integral_mono_ae (hprod.const_mul _) (coulombBilinear_integrable f f hf hf hc hc)
+  filter_upwards [volume_pair_ae_ne] with z hne
+  by_cases h₁ : r ≤ dist z.1 c
+  · simp [hz _ h₁]
+  by_cases h₂ : r ≤ dist z.2 c
+  · simp [hz _ h₂]
+  have hd : 0 < dist z.1 z.2 := dist_pos.mpr hne
+  have hdist : dist z.1 z.2 ≤ 2*r := by
+    have h := dist_triangle z.1 c z.2
+    rw [dist_comm c z.2] at h
+    linarith [lt_of_not_ge h₁,lt_of_not_ge h₂]
+  have hker : (2*r)⁻¹ ≤ coulombKernel z := by
+    unfold coulombKernel
+    rw [← dist_eq_norm]
+    exact inv_anti₀ hd hdist
+  exact mul_le_mul_of_nonneg_right hker (mul_nonneg (hn _) (hn _))
+
+/-- The interaction of two separated positive unit-mass bumps is bounded
+    above by the inverse gap between their supports. -/
+theorem coulombBilinear_cross_upper (f g : Position → ℝ) (c d : Position) (r : ℝ)
+    (hgap : 0 < dist c d-2*r)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g)
+    (hfn : ∀ x, 0 ≤ f x) (hgn : ∀ x, 0 ≤ g x)
+    (hfm : (∫ x, f x) = 1) (hgm : (∫ x, g x) = 1)
+    (hfz : ∀ x, r ≤ dist x c → f x = 0)
+    (hgz : ∀ x, r ≤ dist x d → g x = 0) :
+    coulombBilinear f g ≤ (dist c d-2*r)⁻¹ := by
+  have hi := hf.integrable_of_hasCompactSupport hfc
+  have hj := hg.integrable_of_hasCompactSupport hgc
+  have hprod : Integrable (fun z : Position × Position => f z.1 * g z.2)
+      (volume.prod volume) := hi.mul_prod hj
+  have hup : (∫ z : Position × Position,
+      (dist c d-2*r)⁻¹ * (f z.1 * g z.2) ∂(volume.prod volume)) = (dist c d-2*r)⁻¹ := by
+    rw [integral_const_mul,integral_prod_mul,hfm,hgm,mul_one,mul_one]
+  rw [← hup]
+  apply integral_mono (coulombBilinear_integrable f g hf hg hfc hgc) (hprod.const_mul _)
+  intro z
+  by_cases h₁ : r ≤ dist z.1 c
+  · simp [hfz _ h₁]
+  by_cases h₂ : r ≤ dist z.2 d
+  · simp [hgz _ h₂]
+  have hdist : dist c d-2*r ≤ dist z.1 z.2 := by
+    have h := dist_triangle c z.1 d
+    have hh := dist_triangle z.1 z.2 d
+    rw [dist_comm c z.1] at h
+    linarith [lt_of_not_ge h₁,lt_of_not_ge h₂]
+  have hker : coulombKernel z ≤ (dist c d-2*r)⁻¹ := by
+    unfold coulombKernel
+    rw [← dist_eq_norm]
+    exact inv_anti₀ hgap hdist
+  exact mul_le_mul_of_nonneg_right hker (mul_nonneg (hfn _) (hgn _))
+
+theorem coulombBilinear_sub_self (f g : Position → ℝ)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g) :
+    coulombBilinear (fun x => f x-g x) (fun x => f x-g x) =
+      coulombBilinear f f + coulombBilinear g g - 2*coulombBilinear f g := by
+  let F (z : Position × Position) := coulombKernel z * (f z.1 * f z.2)
+  let G (z : Position × Position) := coulombKernel z * (g z.1 * g z.2)
+  let H (z : Position × Position) := coulombKernel z * (f z.1 * g z.2)
+  let I (z : Position × Position) := coulombKernel z * (g z.1 * f z.2)
+  have hF := coulombBilinear_integrable f f hf hf hfc hfc
+  have hG := coulombBilinear_integrable g g hg hg hgc hgc
+  have hH := coulombBilinear_integrable f g hf hg hfc hgc
+  have hI := coulombBilinear_integrable g f hg hf hgc hfc
+  have he (z : Position × Position) :
+      coulombKernel z * ((f z.1-g z.1)*(f z.2-g z.2)) =
+        F z+G z-H z-I z := by dsimp [F,G,H,I]; ring
+  unfold coulombBilinear
+  simp_rw [he]
+  rw [integral_sub ((hF.add hG).sub hH) hI,integral_sub (hF.add hG) hH,integral_add hF hG]
+  change coulombBilinear f f + coulombBilinear g g -
+    coulombBilinear f g - coulombBilinear g f = _
+  rw [← coulombBilinear_swap f g]
+  ring
+
+theorem coulombBilinear_const_mul_self (f : Position → ℝ) (a : ℝ) :
+    coulombBilinear (fun x => a*f x) (fun x => a*f x) =
+      a^2*coulombBilinear f f := by
+  unfold coulombBilinear
+  rw [← integral_const_mul]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+/-- A continuous compact real function that is nonzero somewhere has
+    strictly positive square norm, with no normalization assumption. -/
+theorem integral_sq_pos_of_nonzero (f : Position → ℝ)
+    (hf : Continuous f) (hc : HasCompactSupport f) (x : Position) (hx : f x ≠ 0) :
+    0 < ∫ y, (f y)^2 := by
+  have hs : Continuous (fun y => (f y)^2) := hf.pow 2
+  have hi : Integrable (fun y => (f y)^2) volume := by
+    simpa only [pow_two] using (hf.mul hf).integrable_of_hasCompactSupport hc.mul_right
+  apply (integral_pos_iff_support_of_nonneg (fun y => sq_nonneg (f y)) hi).2
+  have hopen : IsOpen (Function.support (fun y => (f y)^2)) :=
+    hs.isOpen_support
+  have hnonempty : (Function.support (fun y => (f y)^2)).Nonempty :=
+    ⟨x, pow_ne_zero 2 hx⟩
+  exact hopen.measure_pos volume hnonempty
+
+/-- Existence of a concrete smooth compact orbital of zero integral and
+    positive Coulomb self-energy. Two separated nonnegative normalized
+    bumps make positivity elementary, avoiding an unformalized
+    electrostatic Poisson identity. -/
+theorem localized_zero_mean_orbital :
+    ∃ v : Position → ℝ, ContDiff ℝ ∞ v ∧ HasCompactSupport v ∧
+      (∀ x, 2 ≤ ‖x‖ → v x = 0) ∧ (∫ x, v x) = 0 ∧
+      (∫ x, (v x)^2) = 1 ∧ 0 < coulombBilinear v v := by
+  obtain ⟨e,he⟩ := exists_norm_eq Position (by norm_num : (0 : ℝ) ≤ 1)
+  let B₀ : ContDiffBump (0 : Position) := ⟨1/16,1/8,by norm_num,by norm_num⟩
+  let B₁ : ContDiffBump e := ⟨1/16,1/8,by norm_num,by norm_num⟩
+  let f := B₀.normed (volume : Measure Position)
+  let g := B₁.normed (volume : Measure Position)
+  have hs₀ : ContDiff ℝ ∞ f := B₀.contDiff_normed
+  have hs₁ : ContDiff ℝ ∞ g := B₁.contDiff_normed
+  have hc₀ : HasCompactSupport f := B₀.hasCompactSupport_normed
+  have hc₁ : HasCompactSupport g := B₁.hasCompactSupport_normed
+  have hn₀ : ∀ x, 0 ≤ f x := B₀.nonneg_normed
+  have hn₁ : ∀ x, 0 ≤ g x := B₁.nonneg_normed
+  have hm₀ : (∫ x, f x) = 1 := B₀.integral_normed
+  have hm₁ : (∫ x, g x) = 1 := B₁.integral_normed
+  have hz₀ (x : Position) (hx : (1/8 : ℝ) ≤ dist x 0) : f x = 0 := by
+    change B₀ x / (∫ y, B₀ y) = 0
+    rw [B₀.zero_of_le_dist hx,zero_div]
+  have hz₁ (x : Position) (hx : (1/8 : ℝ) ≤ dist x e) : g x = 0 := by
+    change B₁ x / (∫ y, B₁ y) = 0
+    rw [B₁.zero_of_le_dist hx,zero_div]
+  let w (x : Position) := f x-g x
+  have hs : ContDiff ℝ ∞ w := hs₀.sub hs₁
+  have hc : HasCompactSupport w := hc₀.sub hc₁
+  have hd : dist (0 : Position) e = 1 := by simpa [dist_comm (0 : Position) e,dist_zero_right] using he
+  have hself₀ := coulombBilinear_self_lower f 0 (1/8) (by norm_num)
+    hs₀.continuous hc₀ hn₀ hm₀ hz₀
+  have hself₁ := coulombBilinear_self_lower g e (1/8) (by norm_num)
+    hs₁.continuous hc₁ hn₁ hm₁ hz₁
+  have hcross := coulombBilinear_cross_upper f g 0 e (1/8)
+    (by rw [hd]; norm_num) hs₀.continuous hs₁.continuous hc₀ hc₁
+    hn₀ hn₁ hm₀ hm₁ hz₀ hz₁
+  have hD : 0 < coulombBilinear w w := by
+    dsimp [w]
+    rw [coulombBilinear_sub_self f g hs₀.continuous hs₁.continuous hc₀ hc₁]
+    rw [hd] at hcross
+    norm_num at hself₀ hself₁ hcross
+    linarith
+  have hw0 : w 0 ≠ 0 := by
+    have hg0 := hz₁ 0 (by rw [hd]; norm_num)
+    have hf0 : f 0 > 0 := by
+      change 0 < B₀ 0 / (∫ y, B₀ y)
+      apply div_pos _ B₀.integral_pos
+      rw [B₀.one_of_mem_closedBall (by simp [B₀])]
+      norm_num
+    dsimp [w]
+    rw [hg0,sub_zero]
+    exact ne_of_gt hf0
+  have hnorm := integral_sq_pos_of_nonzero w hs.continuous hc 0 hw0
+  let b := (Real.sqrt (∫ x, (w x)^2))⁻¹
+  have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hnorm)
+  refine ⟨fun x => b*w x,hs.const_mul _,hc.const_mul _,?_,?_,?_,?_⟩
+  · intro x hx
+    have h0 : (1/8 : ℝ) ≤ dist x 0 := by rw [dist_zero_right]; linarith
+    have h1 : (1/8 : ℝ) ≤ dist x e := by
+      have h := dist_triangle x e (0 : Position)
+      rw [dist_zero_right,dist_zero_right,he] at h
+      linarith
+    simp [w,hz₀ x h0,hz₁ x h1]
+  · have hw : (∫ x, w x) = 0 := by
+      dsimp [w]
+      rw [integral_sub (hs₀.continuous.integrable_of_hasCompactSupport hc₀)
+        (hs₁.continuous.integrable_of_hasCompactSupport hc₁),hm₀,hm₁,sub_self]
+    rw [integral_const_mul,hw,mul_zero]
+  · simp_rw [mul_pow]
+    rw [integral_const_mul]
+    dsimp [b]
+    rw [inv_pow,Real.sq_sqrt hnorm.le,inv_mul_cancel₀ hnorm.ne']
+  · rw [coulombBilinear_const_mul_self]
+    exact mul_pos (sq_pos_of_pos hb) hD
+
+end PC000597
+
+#print axioms PC000597.coulombKernel_nonneg
+#print axioms PC000597.volume_pair_ae_ne
+#print axioms PC000597.coulombBilinear_self_lower
+#print axioms PC000597.coulombBilinear_cross_upper
+#print axioms PC000597.coulombBilinear_sub_self
+#print axioms PC000597.coulombBilinear_const_mul_self
+#print axioms PC000597.integral_sq_pos_of_nonzero
+#print axioms PC000597.localized_zero_mean_orbital
