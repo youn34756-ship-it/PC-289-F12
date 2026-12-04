@@ -4580,7 +4580,8 @@ theorem symmetric_directional_derivative {N : ℕ} (φ : Configuration N → ℝ
         subst k
         simp [σ]
     by_cases hk : k = j
-    · simp [hk,hiff.mpr hk]
+    · have hs : σ k = i := hiff.mpr hk
+      rw [hs,Pi.single_eq_same,hk,Pi.single_eq_same]
     · simp [Pi.single_eq_of_ne hk,Pi.single_eq_of_ne (mt hiff.mp hk)]
   have h₁ := hasDerivAt_affine_line φ x (Pi.single i v : Configuration N) (hd x)
   have h₂ := hasDerivAt_affine_line φ (x ∘ σ) (Pi.single j v : Configuration N) (hd _)
