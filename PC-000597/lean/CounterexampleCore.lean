@@ -5486,3 +5486,112 @@ end PC000597
 #print axioms PC000597.localizedFamily_plateau_product
 #print axioms PC000597.localizedFamily_orthonormal
 #print axioms PC000597.localizedFamily_exchange_sum
+
+namespace PC000597
+
+/-- Products of compactly supported continuous orbitals are integrable. -/
+theorem compactOrbital_product_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j)) :
+    ∀ j k, Integrable (fun x => u j x * u k x) volume := by
+  intro j k
+  have hs : HasCompactSupport (fun x => u j x * u k x) := by
+    apply HasCompactSupport.intro (hc j)
+    intro x hx
+    have hz : u j x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  exact ((hu j).mul (hu k)).integrable_of_hasCompactSupport hs
+
+theorem pairing_beta_half :
+    (Real.sqrt 2*(1/2 : ℝ)-2*(1/2 : ℝ)^2)/(1+(1/2 : ℝ)^2) =
+      2*(Real.sqrt 2-1)/5 := by ring
+
+theorem pairing_beta_half_pos : 0 < 2*(Real.sqrt 2-1)/5 := by
+  have h : (1 : ℝ) < Real.sqrt 2 := by
+    have hsq := Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)
+    nlinarith [Real.sqrt_nonneg 2]
+  linarith
+
+/-- For every positive coupling, select finite numbers of orbitals and
+    particles whose continuous-background energy is strictly negative,
+    even with the coarser verified kinetic upper bound. -/
+theorem exists_negative_paired_background (α : ℝ) (hα : 0 < α) :
+    ∃ (N K : ℕ) (u : Option (Fin K) → Position → ℝ),
+      2*K ≤ N+2 ∧
+      (∀ j, ContDiff ℝ ∞ (u j)) ∧
+      (∀ j x, x ∉ Metric.closedBall (0 : Position) 5 → u j x = 0) ∧
+      (∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0) ∧
+      (2/Real.pi)*(((N+2 : ℕ) : ℝ) +
+        spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))) +
+        α*pairedBackgroundEnergy N K (1/2) u < 0 := by
+  obtain ⟨u₀,b,hb,hu₀,huz,hup,hun⟩ := normalized_plateau_orbital
+  obtain ⟨v,hv,hvc,hvz,hvm,hvn,hD⟩ := localized_zero_mean_orbital
+  let β : ℝ := 2*(Real.sqrt 2-1)/5
+  let C : ℝ := b^2*coulombBilinear v v/64
+  let t : ℝ := (2/Real.pi)*(1+orbitalGradientEnergy u₀)
+  have hβ : 0 < β := pairing_beta_half_pos
+  have hC : 0 < C := by dsimp [C]; positivity
+  have hcoef : 0 < α*β*C := mul_pos (mul_pos hα hβ) hC
+  obtain ⟨L,hL⟩ := exists_nat_gt (max 1 (t/(α*β*C)))
+  have hLpos : 0 < L := by
+    have h : (1 : ℝ) < (L : ℝ) := lt_of_le_of_lt (le_max_left _ _) hL
+    exact_mod_cast (show (0 : ℝ) < (L : ℝ) by linarith)
+  have hlarge : t < (L : ℝ)*(α*β*C) :=
+    (div_lt_iff₀ hcoef).mp (lt_of_le_of_lt (le_max_right _ _) hL)
+  let K := L^3
+  let u : Option (Fin K) → Position → ℝ := localizedFamily u₀ v L
+  let B := Metric.closedBall (0 : Position) 5
+  have hB : IsCompact B := isCompact_closedBall _ _
+  have hs : ∀ j, ContDiff ℝ ∞ (u j) :=
+    localizedFamily_smooth u₀ v L hu₀ hv
+  have hz : ∀ j x, x ∉ B → u j x = 0 :=
+    localizedFamily_zero_outside u₀ v L hLpos huz hvz
+  have hc : ∀ j, HasCompactSupport (u j) :=
+    localizedFamily_compact u₀ v L hLpos huz hvz
+  have hi := compactOrbital_product_integrable u (fun j => (hs j).continuous) hc
+  have ho : ∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0 :=
+    localizedFamily_orthonormal u₀ v b L hLpos hup hvz hun hvn hvm
+  have hX : (∑ j : Fin K, twoBodyOrbitalMatrix u coulombKernel none (some j) (some j) none) =
+      (L : ℝ)*C := by
+    dsimp [u,K,C]
+    rw [localizedFamily_exchange_sum u₀ v b L hLpos hup hvz]
+    ring
+  let D := twoBodyOrbitalMatrix u coulombKernel none none none none
+  have hD0 : 0 ≤ D := by
+    unfold D twoBodyOrbitalMatrix
+    apply integral_nonneg
+    intro z
+    exact mul_nonneg (mul_nonneg (coulombKernel_nonneg z) (mul_self_nonneg _)) (mul_self_nonneg _)
+  let T (N : ℕ) := (2/Real.pi)*(1+
+    spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))/((N+2 : ℕ) : ℝ))
+  let V (N : ℕ) := pairedBackgroundEnergy N K (1/2) u/((N+2 : ℕ) : ℝ)
+  have hT : Tendsto T atTop (𝓝 t) := by
+    have h := pairedSpatialState_gradient_tendsto K (1/2) u hs hc hi ho
+    exact tendsto_const_nhds.mul (tendsto_const_nhds.add h)
+  have hV : Tendsto V atTop (𝓝 (-D/2-β*((L : ℝ)*C))) := by
+    have h := pairedBackgroundEnergy_tendsto K (1/2) u B hB
+      (fun j => (hs j).continuous) hz hi ho
+    rw [pairing_beta_half,hX] at h
+    exact h
+  have hneg : t+α*(-D/2-β*((L : ℝ)*C)) < 0 := by
+    have he : α*β*((L : ℝ)*C) = (L : ℝ)*(α*β*C) := by ring
+    have hh : 0 ≤ α*D/2 := by positivity
+    linarith
+  obtain ⟨N,hN,_,hE⟩ := finite_negative_energy_of_limits (2*K) α t
+    (-D/2-β*((L : ℝ)*C)) T V hT hV hneg
+  refine ⟨N,K,u,by omega,hs,hz,ho,?_⟩
+  have hpos : (0 : ℝ) < ((N+2 : ℕ) : ℝ) := by positivity
+  have he := mul_neg_of_neg_of_pos hE hpos
+  dsimp [T,V] at he
+  have hEq : ((2/Real.pi)*(1+
+      spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))/((N+2 : ℕ) : ℝ)) +
+        α*(pairedBackgroundEnergy N K (1/2) u/((N+2 : ℕ) : ℝ))) *
+        ((N+2 : ℕ) : ℝ) =
+      (2/Real.pi)*(((N+2 : ℕ) : ℝ)+
+        spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))) +
+        α*pairedBackgroundEnergy N K (1/2) u := by
+    field_simp [hpos.ne'] <;> ring
+  rwa [hEq] at he
+
+end PC000597
+
+#print axioms PC000597.exists_negative_paired_background
