@@ -874,8 +874,15 @@ theorem occupationCount_comp {N : ℕ} {ι : Type*} [DecidableEq ι]
     occupationCount (a ∘ σ) j = occupationCount a j := by
   classical
   unfold occupationCount
-  rw [← Finset.sum_boole, ← Finset.sum_boole]
-  exact Equiv.sum_comp σ (fun i => if a i = j then (1 : ℕ) else 0)
+  -- Use a natural-number cardinality bijection, avoiding coercions in sum_boole.
+  apply Finset.card_bij (fun i _ => σ i)
+  · intro i hi
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hi).2⟩
+  · intro i _ k _ he
+    exact σ.injective he
+  · intro k hk
+    refine ⟨σ.symm k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, σ.apply_symm_apply k⟩
+    simpa [Function.comp_def] using (Finset.mem_filter.mp hk).2
 
 /-- The coefficient vector for an occupation state, with no repeated
     assignments. Normalization uses the actual finite number of assignments. -/
@@ -945,10 +952,12 @@ theorem occupationVector_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableE
           occupationWeight n a / occupationMultiplicity (N := N) n := by
       have hs : Real.sqrt (occupationMultiplicity (N := N) n) ≠ 0 :=
         ne_of_gt (Real.sqrt_pos.2 hn)
-      rw [← div_mul_div_comm, ← pow_two, Real.sq_sqrt hn.le]
+      rw [div_mul_div_comm, ← pow_two (Real.sqrt (occupationMultiplicity (N := N) n)), Real.sq_sqrt hn.le]
       by_cases h : (fun j => occupationCount a j) = n <;>
-        simp [occupationWeight, h]
-    simp_rw [hterm, ← Finset.sum_div, ← occupationMultiplicity]
+        simp only [occupationWeight, h, if_true, if_false, one_mul, zero_mul]
+    simp_rw [hterm]
+    rw [← Finset.sum_div]
+    change occupationMultiplicity (N := N) n / occupationMultiplicity (N := N) n = 1
     exact div_self (ne_of_gt hn)
   · rw [if_neg he]
     apply Finset.sum_eq_zero
@@ -957,8 +966,10 @@ theorem occupationVector_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableE
     · have h' : (fun j => occupationCount a j) ≠ m := by
         intro hh
         exact he (h.symm.trans hh)
-      simp [occupationWeight, h, h']
-    · simp [occupationWeight, h]
+      have hz : occupationWeight m a = 0 := if_neg h'
+      rw [hz, zero_div, mul_zero]
+    · have hz : occupationWeight n a = 0 := if_neg h
+      rw [hz, zero_div, zero_mul]
 
 end PC000597
 
@@ -1007,7 +1018,10 @@ theorem pairKernel_product_integral (n : ℕ)
     _ = ∫ z : Position × (Position × Configuration n),
       H (z.1, z.2.1) * ∏ i : Fin n, g i (z.2.2 i) := by
         rw [← h₃.symm.integral_comp']
-        simp [e₃, e₂, MeasurableEquiv.piFinSuccAbove_symm_apply,
+        apply integral_congr_ae
+        filter_upwards [] with z
+        change H (z.1, (e₂.symm z.2) 0) * (∏ i : Fin n, g i ((e₂.symm z.2) i.succ)) = _
+        simp [e₂, MeasurableEquiv.piFinSuccAbove_symm_apply,
           Fin.insertNthEquiv, Fin.insertNth_zero, Fin.cons_zero, Fin.cons_succ]
     _ = ∫ z : (Position × Position) × Configuration n,
       H z.1 * ∏ i : Fin n, g i (z.2 i) := by
