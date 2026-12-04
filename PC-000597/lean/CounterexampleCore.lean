@@ -5190,3 +5190,276 @@ end PC000597
 #print axioms PC000597.coulombBilinear_const_mul_self
 #print axioms PC000597.integral_sq_pos_of_nonzero
 #print axioms PC000597.localized_zero_mean_orbital
+
+namespace PC000597
+
+/-- A fixed normalized condensate with a constant positive plateau. -/
+theorem normalized_plateau_orbital :
+    ∃ (u : Position → ℝ) (b : ℝ), 0 < b ∧ ContDiff ℝ ∞ u ∧
+      (∀ x, 5 ≤ ‖x‖ → u x = 0) ∧
+      (∀ x, ‖x‖ ≤ 4 → u x = b) ∧ (∫ x, (u x)^2) = 1 := by
+  let B : ContDiffBump (0 : Position) := ⟨4,5,by norm_num,by norm_num⟩
+  have hB0 : B 0 = 1 := B.one_of_mem_closedBall (by simp [B])
+  have hn := integral_sq_pos_of_nonzero B B.continuous B.hasCompactSupport 0
+    (by rw [hB0]; norm_num)
+  let b := (Real.sqrt (∫ x : Position, (B x)^2))⁻¹
+  have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hn)
+  refine ⟨fun x => b*B x,b,hb,B.contDiff.const_mul _,?_,?_,?_⟩
+  · intro x hx
+    have h : B.rOut ≤ dist x 0 := by simpa [B,dist_zero_right] using hx
+    rw [B.zero_of_le_dist h,mul_zero]
+  · intro x hx
+    have h : x ∈ Metric.closedBall (0 : Position) B.rIn := by
+      simpa [B,Metric.mem_closedBall,dist_zero_right] using hx
+    rw [B.one_of_mem_closedBall h,mul_one]
+  · simp_rw [mul_pow]
+    rw [integral_const_mul]
+    dsimp [b]
+    rw [inv_pow,Real.sq_sqrt hn.le,inv_mul_cancel₀ hn.ne']
+
+def cubicGridIndex (L : ℕ) : Fin (L^3) ≃ (Fin 3 → Fin L) :=
+  Fintype.equivOfCardEq (by simp [Fintype.card_fun])
+
+def cubicGridCenter (L : ℕ) (j : Fin (L^3)) : Position :=
+  (EuclideanSpace.equiv (Fin 3) ℝ).symm (fun i =>
+    ((cubicGridIndex L j i).val : ℝ)/(L : ℝ))
+
+theorem cubicGridCenter_apply (L : ℕ) (j : Fin (L^3)) (i : Fin 3) :
+    cubicGridCenter L j i = ((cubicGridIndex L j i).val : ℝ)/(L : ℝ) := rfl
+
+theorem cubicGridCenter_norm_le (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) :
+    ‖cubicGridCenter L j‖ ≤ 2 := by
+  have hpos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hcoord (i : Fin 3) : 0 ≤ cubicGridCenter L j i ∧
+      cubicGridCenter L j i ≤ 1 := by
+    rw [cubicGridCenter_apply]
+    constructor
+    · positivity
+    · apply (div_le_iff₀ hpos).2
+      have h : ((cubicGridIndex L j i).val : ℝ) < (L : ℝ) := by
+        exact_mod_cast (cubicGridIndex L j i).isLt
+      linarith
+  have hs : ‖cubicGridCenter L j‖^2 ≤ 3 := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    calc
+      _ ≤ ∑ _i : Fin 3, (1 : ℝ) :=
+        Finset.sum_le_sum fun i _ => by
+          nlinarith [(hcoord i).1,(hcoord i).2,
+            mul_nonneg (hcoord i).1 (sub_nonneg.mpr (hcoord i).2)]
+      _ = 3 := by simp
+  nlinarith [norm_nonneg (cubicGridCenter L j)]
+
+/-- Distinct grid centers are separated by at least one grid spacing. -/
+theorem cubicGridCenter_separated (L : ℕ) (hL : 0 < L)
+    (j k : Fin (L^3)) (hjk : j ≠ k) :
+    1/(L : ℝ) ≤ dist (cubicGridCenter L j) (cubicGridCenter L k) := by
+  classical
+  have hne : cubicGridIndex L j ≠ cubicGridIndex L k :=
+    fun h => hjk ((cubicGridIndex L).injective h)
+  obtain ⟨i,hi⟩ : ∃ i, cubicGridIndex L j i ≠ cubicGridIndex L k i := by
+    by_contra! h
+    exact hne (funext h)
+  let p := cubicGridIndex L j i
+  let q := cubicGridIndex L k i
+  have hpq : p.val ≠ q.val := fun h => hi (Fin.ext h)
+  have hpos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have habs : (1 : ℝ) ≤ |(p.val : ℝ)-(q.val : ℝ)| := by
+    rcases lt_or_gt_of_ne hpq with h|h
+    · have hh : p.val+1 ≤ q.val := by omega
+      have hh' : (p.val : ℝ)+1 ≤ (q.val : ℝ) := by exact_mod_cast hh
+      rw [abs_of_nonpos (by linarith)]
+      linarith
+    · have hh : q.val+1 ≤ p.val := by omega
+      have hh' : (q.val : ℝ)+1 ≤ (p.val : ℝ) := by exact_mod_cast hh
+      rw [abs_of_nonneg (by linarith)]
+      linarith
+  calc
+    _ ≤ dist (cubicGridCenter L j i) (cubicGridCenter L k i) := by
+      rw [Real.dist_eq,cubicGridCenter_apply,cubicGridCenter_apply,← sub_div,abs_div,
+        abs_of_pos hpos]
+      exact div_le_div_of_nonneg_right habs hpos.le
+    _ ≤ _ := PiLp.dist_apply_le _ _ i
+
+theorem scaledOrbital_contDiff (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hv : ContDiff ℝ ∞ v) : ContDiff ℝ ∞ (scaledOrbital v c L) := by
+  unfold scaledOrbital
+  fun_prop
+
+/-- Localization to an open ball of radius 2/(8L) centered at each grid point. -/
+theorem gridOrbital_nonzero_dist (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) (x : Position)
+    (hx : scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x ≠ 0) :
+    dist x (cubicGridCenter L j) < 1/(4*(L : ℝ)) := by
+  have hp : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hn : ‖(8*(L : ℝ)) • (x-cubicGridCenter L j)‖ < 2 := by
+    by_contra! h
+    exact hx (by simp [scaledOrbital,hv _ h])
+  rw [norm_smul,Real.norm_of_nonneg (by positivity),← dist_eq_norm] at hn
+  apply (lt_div_iff₀ (by positivity : 0 < 4*(L : ℝ))).2
+  nlinarith
+
+theorem gridOrbital_disjoint (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j k : Fin (L^3)) (hjk : j ≠ k)
+    (x : Position) :
+    scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x *
+      scaledOrbital v (cubicGridCenter L k) (8*(L : ℝ)) x = 0 := by
+  by_contra h
+  have hj := gridOrbital_nonzero_dist v hv L hL j x (fun hz => h (by rw [hz,zero_mul]))
+  have hk := gridOrbital_nonzero_dist v hv L hL k x (fun hz => h (by rw [hz,mul_zero]))
+  have ht := dist_triangle (cubicGridCenter L j) x (cubicGridCenter L k)
+  rw [dist_comm (cubicGridCenter L j) x] at ht
+  have hsep := cubicGridCenter_separated L hL j k hjk
+  have hp : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hEq : 1/(4*(L : ℝ)) = (1/(L : ℝ))/4 := by ring
+  rw [hEq] at hj hk
+  linarith [div_pos (by norm_num : (0 : ℝ)<1) hp]
+
+theorem gridOrbital_inside_plateau (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) (x : Position)
+    (hx : scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x ≠ 0) :
+    ‖x‖ ≤ 4 := by
+  have hd := gridOrbital_nonzero_dist v hv L hL j x hx
+  have hc := cubicGridCenter_norm_le L hL j
+  have ht := dist_triangle x (cubicGridCenter L j) 0
+  rw [dist_zero_right,dist_zero_right] at ht
+  have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL
+  have hfrac : 1/(4*(L : ℝ)) ≤ 1 := by
+    apply (div_le_iff₀ (by positivity : 0 < 4*(L : ℝ))).2
+    linarith
+  linarith
+
+/-- The actual finite orthonormal family used in the trial state. -/
+def localizedFamily (u v : Position → ℝ) (L : ℕ) :
+    Option (Fin (L^3)) → Position → ℝ
+  | none => u
+  | some j => scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ))
+
+theorem localizedFamily_smooth (u v : Position → ℝ) (L : ℕ)
+    (hu : ContDiff ℝ ∞ u) (hv : ContDiff ℝ ∞ v) :
+    ∀ r, ContDiff ℝ ∞ (localizedFamily u v L r) := by
+  intro r
+  cases r with
+  | none => exact hu
+  | some j => exact scaledOrbital_contDiff _ _ _ hv
+
+theorem localizedFamily_zero_outside (u v : Position → ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, 5 ≤ ‖x‖ → u x = 0)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    ∀ r x, x ∉ Metric.closedBall (0 : Position) 5 → localizedFamily u v L r x = 0 := by
+  intro r x hx
+  have hn : 5 < ‖x‖ := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
+  cases r with
+  | none => exact hu x hn.le
+  | some j =>
+    by_contra h
+    exact (not_le_of_gt (by linarith : 4 < ‖x‖))
+      (gridOrbital_inside_plateau v hv L hL j x h)
+
+theorem localizedFamily_compact (u v : Position → ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, 5 ≤ ‖x‖ → u x = 0)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    ∀ r, HasCompactSupport (localizedFamily u v L r) := by
+  intro r
+  exact HasCompactSupport.intro (isCompact_closedBall (0 : Position) 5)
+    (localizedFamily_zero_outside u v L hL hu hv r)
+
+theorem localizedFamily_plateau_product (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) (j : Fin (L^3)) (x : Position) :
+    u x * localizedFamily u v L (some j) x =
+      b * localizedFamily u v L (some j) x := by
+  by_cases hx : localizedFamily u v L (some j) x = 0
+  · rw [hx,mul_zero,mul_zero]
+  · rw [hu x (gridOrbital_inside_plateau v hv L hL j x hx)]
+
+theorem localizedFamily_orthonormal (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hup : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hvz : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (hun : (∫ x, (u x)^2) = 1) (hvn : (∫ x, (v x)^2) = 1)
+    (hvm : (∫ x, v x) = 0) :
+    ∀ r t, (∫ y, localizedFamily u v L r y * localizedFamily u v L t y) =
+      if r = t then 1 else 0 := by
+  classical
+  have hscale : 0 < 8*(L : ℝ) := by positivity
+  intro r t
+  cases r with
+  | none =>
+    cases t with
+    | none => simpa [localizedFamily,pow_two] using hun
+    | some j =>
+      change (∫ y, u y * localizedFamily u v L (some j) y) = 0
+      simp_rw [localizedFamily_plateau_product u v b L hL hup hvz j]
+      rw [integral_const_mul]
+      change b * (∫ y, scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) y) = 0
+      rw [scaledOrbital_zero_mean _ _ _ hscale hvm,mul_zero]
+  | some j =>
+    cases t with
+    | none =>
+      simp_rw [mul_comm (localizedFamily u v L (some j) _)]
+      change (∫ y, u y * localizedFamily u v L (some j) y) = 0
+      simp_rw [localizedFamily_plateau_product u v b L hL hup hvz j]
+      rw [integral_const_mul]
+      change b * (∫ y, scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) y) = 0
+      rw [scaledOrbital_zero_mean _ _ _ hscale hvm,mul_zero]
+    | some k =>
+      by_cases h : j = k
+      · subst k
+        simpa [localizedFamily,pow_two] using
+          scaledOrbital_norm v (cubicGridCenter L j) (8*(L : ℝ)) hscale hvn
+      · simp only [Option.some.injEq,h,if_false]
+        simp_rw [localizedFamily,gridOrbital_disjoint v hvz L hL j k h]
+        simp
+
+/-- Exchange/pairing matrix elements diverge in total like the grid scale,
+    while the condensate orbital stays fixed. -/
+theorem localizedFamily_exchange_sum (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hup : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hvz : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    (∑ j : Fin (L^3), twoBodyOrbitalMatrix (localizedFamily u v L)
+      coulombKernel none (some j) (some j) none) =
+      b^2*(L : ℝ)/64 * coulombBilinear v v := by
+  have hscale : 0 < 8*(L : ℝ) := by positivity
+  have hterm (j : Fin (L^3)) :
+      twoBodyOrbitalMatrix (localizedFamily u v L) coulombKernel none (some j) (some j) none =
+        b^2 * ((8*(L : ℝ))^2)⁻¹ * coulombBilinear v v := by
+    let w := localizedFamily u v L (some j)
+    have hp (x : Position) : u x * w x = b*w x :=
+      localizedFamily_plateau_product u v b L hL hup hvz j x
+    calc
+      _ = coulombBilinear (fun x => b*w x) (fun x => b*w x) := by
+        unfold twoBodyOrbitalMatrix coulombBilinear
+        apply integral_congr_ae
+        filter_upwards [] with z
+        change coulombKernel z * (u z.1*w z.1) * (w z.2*u z.2) = _
+        rw [mul_comm (w z.2),hp,hp]
+        ring
+      _ = _ := by
+        rw [coulombBilinear_const_mul_self]
+        change b^2 * coulombBilinear
+          (scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)))
+          (scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ))) = _
+        rw [scaledOrbital_coulomb _ _ _ hscale]
+        ring
+  simp_rw [hterm]
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_pow]
+  have hne : (L : ℝ) ≠ 0 := by positivity
+  field_simp [hne] <;> ring
+
+end PC000597
+
+#print axioms PC000597.normalized_plateau_orbital
+#print axioms PC000597.cubicGridCenter_norm_le
+#print axioms PC000597.cubicGridCenter_separated
+#print axioms PC000597.scaledOrbital_contDiff
+#print axioms PC000597.gridOrbital_nonzero_dist
+#print axioms PC000597.gridOrbital_disjoint
+#print axioms PC000597.gridOrbital_inside_plateau
+#print axioms PC000597.localizedFamily_smooth
+#print axioms PC000597.localizedFamily_zero_outside
+#print axioms PC000597.localizedFamily_compact
+#print axioms PC000597.localizedFamily_plateau_product
+#print axioms PC000597.localizedFamily_orthonormal
+#print axioms PC000597.localizedFamily_exchange_sum
