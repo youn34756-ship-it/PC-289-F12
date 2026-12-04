@@ -777,3 +777,195 @@ end PC000597
 #print axioms PC000597.orbitalTensor_contDiff
 #print axioms PC000597.symmetrizedTensor_contDiff
 #print axioms PC000597.tensorSuperposition_contDiff
+
+namespace PC000597
+
+/-- The tensor Gram matrix identifies ordinary coefficient vectors with
+    their actual spatial wave functions. We use all distinct assignments
+    rather than summing repeated permutations. -/
+def linearTensor {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (x : Configuration N) : ℝ :=
+  ∑ a : Fin N → ι, c a * orbitalTensor u a x
+
+theorem linearTensor_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (c d : (Fin N → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x, linearTensor u c x * linearTensor u d x) = ∑ a, c a * d a := by
+  classical
+  let f (a b : Fin N → ι) (x : Configuration N) : ℝ :=
+    (c a * d b) * (orbitalTensor u a x * orbitalTensor u b x)
+  have hf (a b : Fin N → ι) : Integrable (f a b) volume :=
+    (orbitalTensor_product_integrable u a b hi).const_mul _
+  have he (x : Configuration N) :
+      linearTensor u c x * linearTensor u d x = ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  calc
+    _ = ∫ x, ∑ a, ∑ b, f a b x := by simp_rw [he]
+    _ = ∑ a, ∫ x, ∑ b, f a b x := by
+      apply integral_finsetSum
+      intro a _
+      exact integrable_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, ∫ x, f a b x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      exact integral_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, (c a * d b) * (if a = b then 1 else 0) := by
+      apply Finset.sum_congr rfl
+      intro a _
+      apply Finset.sum_congr rfl
+      intro b _
+      dsimp [f]
+      rw [integral_const_mul, orbitalTensor_orthonormal u ho]
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro a _
+      rw [Finset.sum_eq_single a]
+      · simp
+      · intro b _ hb
+        simp [Ne.symm hb]
+      · simp
+
+/-- Symmetry follows from permutation-invariance of the finite assignment
+    coefficients, independently of the analytic properties of the orbitals. -/
+theorem linearTensor_symmetric {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (hc : ∀ (a : Fin N → ι) (σ : Equiv.Perm (Fin N)), c (a ∘ σ) = c a)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    linearTensor u c (x ∘ τ) = linearTensor u c x := by
+  classical
+  let e : (Fin N → ι) ≃ (Fin N → ι) :=
+    { toFun := fun a => a ∘ τ.symm
+      invFun := fun a => a ∘ τ
+      left_inv := by intro a; funext i; simp [Function.comp_def]
+      right_inv := by intro a; funext i; simp [Function.comp_def] }
+  have ht (a : Fin N → ι) :
+      orbitalTensor u a (x ∘ τ) = orbitalTensor u (e a) x := by
+    unfold orbitalTensor
+    let F : Fin N → ℝ := fun i => u (a (τ.symm i)) (x i)
+    calc
+      _ = ∏ i, F (τ i) := by simp [F, Function.comp_def]
+      _ = ∏ i, F i := Equiv.prod_comp τ F
+      _ = _ := rfl
+  unfold linearTensor
+  simp_rw [ht]
+  calc
+    _ = ∑ a, c (e a) * orbitalTensor u (e a) x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      rw [show c (e a) = c a from hc a τ.symm]
+    _ = _ := Equiv.sum_comp e (fun a => c a * orbitalTensor u a x)
+
+/-- Count the occupation of each orbital in an assignment. -/
+def occupationCount {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (j : ι) : ℕ :=
+  (Finset.univ.filter (fun i => a i = j)).card
+
+theorem occupationCount_comp {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (σ : Equiv.Perm (Fin N)) (j : ι) :
+    occupationCount (a ∘ σ) j = occupationCount a j := by
+  classical
+  unfold occupationCount
+  rw [← Finset.sum_boole, ← Finset.sum_boole]
+  exact Equiv.sum_comp σ (fun i => if a i = j then (1 : ℕ) else 0)
+
+/-- The coefficient vector for an occupation state, with no repeated
+    assignments. Normalization uses the actual finite number of assignments. -/
+def occupationWeight {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) : ℝ :=
+  if (fun j => occupationCount a j) = n then 1 else 0
+
+theorem occupationWeight_comp {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) (σ : Equiv.Perm (Fin N)) :
+    occupationWeight n (a ∘ σ) = occupationWeight n a := by
+  unfold occupationWeight
+  have he : (fun j => occupationCount (a ∘ σ) j) =
+      (fun j => occupationCount a j) := funext (occupationCount_comp a σ)
+  rw [he]
+
+def occupationMultiplicity {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) : ℝ :=
+  ∑ a : Fin N → ι, occupationWeight n a
+
+def occupationVector {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n : ι → ℕ) (x : Configuration N) : ℝ :=
+  linearTensor u (fun a => occupationWeight n a /
+    Real.sqrt (occupationMultiplicity (N := N) n)) x
+
+theorem occupationVector_symmetric {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n : ι → ℕ)
+    (σ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    occupationVector u n (x ∘ σ) = occupationVector u n x := by
+  unfold occupationVector
+  apply linearTensor_symmetric
+  intro a τ
+  rw [occupationWeight_comp]
+
+/-- An occupied sector represented by at least one assignment has a
+    strictly positive multiplicity, so its square-root normalization is valid. -/
+theorem occupationMultiplicity_pos {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) (ha : (fun j => occupationCount a j) = n) :
+    0 < occupationMultiplicity (N := N) n := by
+  classical
+  unfold occupationMultiplicity
+  have hw : occupationWeight n a = 1 := by simp [occupationWeight, ha]
+  have hn (b : Fin N → ι) : 0 ≤ occupationWeight n b := by
+    unfold occupationWeight
+    split <;> norm_num
+  exact lt_of_lt_of_le (by rw [hw]; norm_num)
+    (Finset.single_le_sum (fun b _ => hn b) (Finset.mem_univ a))
+
+/-- The normalized occupation vectors have norm one and distinct
+    occupation sectors are orthogonal, as actual configuration-space integrals. -/
+theorem occupationVector_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n m : ι → ℕ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (hn : 0 < occupationMultiplicity (N := N) n)
+    (hm : 0 < occupationMultiplicity (N := N) m) :
+    (∫ x : Configuration N, occupationVector u n x * occupationVector u m x) =
+      if n = m then 1 else 0 := by
+  classical
+  unfold occupationVector
+  rw [linearTensor_overlap u _ _ hi ho]
+  by_cases he : n = m
+  · subst m
+    rw [if_pos rfl]
+    have hterm (a : Fin N → ι) :
+        (occupationWeight n a / Real.sqrt (occupationMultiplicity (N := N) n)) *
+          (occupationWeight n a / Real.sqrt (occupationMultiplicity (N := N) n)) =
+          occupationWeight n a / occupationMultiplicity (N := N) n := by
+      have hs : Real.sqrt (occupationMultiplicity (N := N) n) ≠ 0 :=
+        ne_of_gt (Real.sqrt_pos.2 hn)
+      rw [← div_mul_div_comm, ← pow_two, Real.sq_sqrt hn.le]
+      by_cases h : (fun j => occupationCount a j) = n <;>
+        simp [occupationWeight, h]
+    simp_rw [hterm, ← Finset.sum_div, ← occupationMultiplicity]
+    exact div_self (ne_of_gt hn)
+  · rw [if_neg he]
+    apply Finset.sum_eq_zero
+    intro a _
+    by_cases h : (fun j => occupationCount a j) = n
+    · have h' : (fun j => occupationCount a j) ≠ m := by
+        intro hh
+        exact he (h.symm.trans hh)
+      simp [occupationWeight, h, h']
+    · simp [occupationWeight, h]
+
+end PC000597
+
+#print axioms PC000597.linearTensor_overlap
+#print axioms PC000597.linearTensor_symmetric
+#print axioms PC000597.occupationCount_comp
+#print axioms PC000597.occupationWeight_comp
+#print axioms PC000597.occupationVector_symmetric
+#print axioms PC000597.occupationMultiplicity_pos
+#print axioms PC000597.occupationVector_overlap
