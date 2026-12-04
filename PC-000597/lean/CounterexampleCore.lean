@@ -3585,3 +3585,210 @@ end PC000597
 #print axioms PC000597.symmetric_pair_integrable
 #print axioms PC000597.unordered_pair_sum_const
 #print axioms PC000597.symmetric_twobody_energy
+
+namespace PC000597
+
+def pairedCondensateBackground (N K : ℕ) (a : ℝ) : ℝ :=
+  pairedDiagonalSum N K a none none -
+    2*(N : ℝ)*pairedSingleMean N K a none + (N : ℝ)^2
+
+def pairedMixedBackground (N K : ℕ) (a : ℝ) (j : Fin K) : ℝ :=
+  pairedDiagonalSum N K a none (some j) -
+    (N : ℝ)*pairedSingleMean N K a (some j)
+
+theorem cast_mul_pred (n : ℕ) :
+    (n : ℝ)*((n-1 : ℕ) : ℝ) = (n : ℝ)*((n : ℝ)-1) := by
+  cases n with
+  | zero => simp
+  | succ n => simp [Nat.cast_succ]; ring
+
+theorem pairedCondensateBackground_exact (N K : ℕ) (a : ℝ)
+    (hN : 2*K ≤ N) :
+    pairedCondensateBackground N K a =
+      (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 *
+          (((2*S.card : ℕ) : ℝ)^2 + ((2*S.card : ℕ) : ℝ))) -
+      (N : ℝ) := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let p (S : Finset (Fin K)) := (pairedAmplitude a S)^2
+  let m (S : Finset (Fin K)) : ℝ := (2*S.card : ℕ)
+  let n₀ (S : Finset (Fin K)) : ℝ := (N-2*S.card : ℕ)
+  have hp : ∑ S ∈ P, p S = 1 := pairedAmplitude_normalized K a
+  have hterm (S : Finset (Fin K)) : n₀ S = (N : ℝ)-m S := by
+    have hcard : S.card ≤ K := by simpa using S.card_le_univ
+    have hsub : 2*S.card ≤ N := by omega
+    dsimp [n₀,m]
+    rw [Nat.cast_sub hsub]
+  have hd : pairedDiagonalSum N K a none none =
+      ∑ S ∈ P, p S*(n₀ S*(n₀ S-1)) := by
+    unfold pairedDiagonalSum
+    apply Finset.sum_congr rfl
+    intro S _
+    simp only [pairCount,removeOccupation,pairedOccupation,if_true,p,n₀,cast_mul_pred]
+  have hs : pairedSingleMean N K a none = ∑ S ∈ P, p S*n₀ S := rfl
+  have hsum (C : ℝ) : (∑ S ∈ P, p S*C) = C := by
+    rw [← Finset.sum_mul,hp,one_mul]
+  unfold pairedCondensateBackground
+  rw [hd,hs]
+  calc
+    _ = ∑ S ∈ P, p S*(n₀ S*(n₀ S-1)-2*(N : ℝ)*n₀ S+(N : ℝ)^2) := by
+      simp_rw [mul_add,mul_sub,Finset.sum_add_distrib,Finset.sum_sub_distrib]
+      have hm : (∑ S ∈ P, p S*(2*(N : ℝ)*n₀ S)) =
+          2*(N : ℝ)*(∑ S ∈ P, p S*n₀ S) := by
+        rw [Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro S _
+        ring
+      rw [hm,hsum]
+    _ = ∑ S ∈ P, p S*(m S^2+m S-(N : ℝ)) := by
+      apply Finset.sum_congr rfl
+      intro S _
+      rw [hterm]
+      ring
+    _ = _ := by
+      simp_rw [mul_sub,Finset.sum_sub_distrib]
+      rw [hsum]
+      rfl
+
+theorem pairedMixedBackground_exact (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N) :
+    pairedMixedBackground N K a j =
+      -(∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 * ((2*S.card : ℕ) : ℝ) *
+          ((if j ∈ S then 2 else 0 : ℕ) : ℝ)) := by
+  classical
+  unfold pairedMixedBackground pairedDiagonalSum pairedSingleMean
+  rw [Finset.mul_sum,← Finset.sum_sub_distrib,← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro S _
+  have hcard : S.card ≤ K := by simpa using S.card_le_univ
+  have hsub : 2*S.card ≤ N := by omega
+  have hne : (none : Option (Fin K)) ≠ some j := by simp
+  simp only [pairCount,removeOccupation,pairedOccupation,if_neg hne,Nat.sub_zero]
+  rw [Nat.cast_sub hsub]
+  ring
+
+/-- The exact N² cancellation leaves minus one condensate self-energy unit
+    per particle, rather than an uncontrolled O(N²) error. -/
+theorem pairedCondensateBackground_tendsto (K : ℕ) (a : ℝ) :
+    Tendsto (fun N : ℕ => pairedCondensateBackground N K a / (N : ℝ))
+      atTop (𝓝 (-1)) := by
+  let C := ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 *
+          (((2*S.card : ℕ) : ℝ)^2 + ((2*S.card : ℕ) : ℝ))
+  have h : Tendsto (fun N : ℕ => C/(N : ℝ)-1) atTop (𝓝 (-1)) := by
+    simpa only [zero_sub] using
+      (tendsto_const_div_atTop_nhds_zero_nat C).sub
+        (tendsto_const_nhds (x := (1 : ℝ)))
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (max (2*K) 1)] with N hN
+  have hsize : 2*K ≤ N := (le_max_left _ _).trans hN
+  have hn : (N : ℝ) ≠ 0 := by
+    have h : 0 < N := lt_of_lt_of_le Nat.zero_lt_one ((le_max_right _ _).trans hN)
+    exact_mod_cast (Nat.ne_of_gt h)
+  rw [pairedCondensateBackground_exact N K a hsize]
+  change C/(N : ℝ)-1 = (C-(N : ℝ))/(N : ℝ)
+  rw [sub_div,div_self hn]
+
+theorem pairedMixedBackground_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedMixedBackground N K a j / (N : ℝ))
+      atTop (𝓝 0) := by
+  let C := -(∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * ((2*S.card : ℕ) : ℝ) *
+      ((if j ∈ S then 2 else 0 : ℕ) : ℝ))
+  apply (tendsto_const_div_atTop_nhds_zero_nat C).congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedMixedBackground_exact N K a j hN]
+  rfl
+
+/-- For a fixed pair of excited slots the remainder's condensate entry is
+    untouched. Equality of two remainders is independent of total N once
+    every chosen sector is feasible. -/
+theorem excitedRemainder_eq_iff (N M K : ℕ) (S T : Finset (Fin K))
+    (j k l m : Fin K) (hN : 2*K ≤ N) (hM : 2*K ≤ M) :
+    pairRemainder (pairedOccupation N K S) (some j) (some k) =
+      pairRemainder (pairedOccupation N K T) (some l) (some m) ↔
+    pairRemainder (pairedOccupation M K S) (some j) (some k) =
+      pairRemainder (pairedOccupation M K T) (some l) (some m) := by
+  have hs : S.card ≤ K := by simpa using S.card_le_univ
+  have ht : T.card ≤ K := by simpa using T.card_le_univ
+  constructor <;> intro he <;> funext i <;> cases i with
+  | none =>
+    have hh := congrFun he none
+    simp only [pairRemainder,removeOccupation,pairedOccupation] at hh ⊢
+    simp at hh ⊢
+    omega
+  | some i =>
+    have hh := congrFun he (some i)
+    exact hh
+
+/-- All-excited sector matrix coefficients are constant for sufficiently
+    large total particle number. No asymptotic estimate is assumed. -/
+theorem pairedSector_excited_const (N M K : ℕ) (S T : Finset (Fin K))
+    (j k l m : Fin K) (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) (some j) (some k) (some l) (some m) =
+    sectorPair (N := M) (pairedOccupation (M+2) K S)
+      (pairedOccupation (M+2) K T) (some j) (some k) (some l) (some m) := by
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN),
+    sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hM)
+    (pairedOccupation_multiplicity_pos _ _ T hM)]
+  have h := excitedRemainder_eq_iff (N+2) (M+2) K S T j k l m hN hM
+  simp only [h,pairValid,pairCount,removeOccupation,pairedOccupation]
+
+theorem pairedPairScaled_excited_const (N M K : ℕ) (a : ℝ)
+    (j k l m : Fin K) (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    pairedPairScaled N K a (some j) (some k) (some l) (some m) =
+      pairedPairScaled M K a (some j) (some k) (some l) (some m) := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [pairedSector_excited_const N M K S T j k l m hN hM]
+
+theorem pairedExcitedOnlySum_const (N M K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    pairedExcitedOnlySum N K a u W = pairedExcitedOnlySum M K a u W := by
+  unfold pairedExcitedOnlySum pairedWeightedMatrix
+  apply Finset.sum_congr rfl
+  intro j _
+  apply Finset.sum_congr rfl
+  intro k _
+  apply Finset.sum_congr rfl
+  intro l _
+  apply Finset.sum_congr rfl
+  intro m _
+  rw [pairedPairScaled_excited_const N M K a j k l m hN hM]
+
+theorem pairedExcitedOnlySum_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) :
+    Tendsto (fun N : ℕ => pairedExcitedOnlySum N K a u W / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 0) := by
+  let C := pairedExcitedOnlySum (2*K) K a u W
+  have h := (tendsto_const_div_atTop_nhds_zero_nat C).comp (tendsto_add_atTop_nat 2)
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  have hsize : 2*K ≤ N+2 := by omega
+  change C / ((N+2 : ℕ) : ℝ) = _
+  rw [pairedExcitedOnlySum_const N (2*K) K a u W hsize (by omega)]
+  rfl
+
+end PC000597
+
+#print axioms PC000597.cast_mul_pred
+#print axioms PC000597.pairedCondensateBackground_exact
+#print axioms PC000597.pairedMixedBackground_exact
+#print axioms PC000597.pairedCondensateBackground_tendsto
+#print axioms PC000597.pairedMixedBackground_tendsto
+#print axioms PC000597.excitedRemainder_eq_iff
+#print axioms PC000597.pairedSector_excited_const
+#print axioms PC000597.pairedPairScaled_excited_const
+#print axioms PC000597.pairedExcitedOnlySum_const
+#print axioms PC000597.pairedExcitedOnlySum_tendsto
