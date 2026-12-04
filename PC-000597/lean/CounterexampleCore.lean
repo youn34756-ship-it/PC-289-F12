@@ -526,3 +526,107 @@ end PC000597
 #print axioms PC000597.pair_probability_normalized
 #print axioms PC000597.pair_insert_weight
 #print axioms PC000597.pair_adjacent_amplitude_sum
+
+namespace PC000597
+
+open ProbabilityTheory
+
+/-- Independent sampling of M nuclei from a probability law on R³. -/
+def nuclearLaw (M : ℕ) (ν : Measure Position) :
+    Measure (Fin M → Position) :=
+  Measure.pi (fun _ : Fin M => ν)
+
+instance nuclearLaw_isProbability (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] : IsProbabilityMeasure (nuclearLaw M ν) := by
+  unfold nuclearLaw
+  infer_instance
+
+/-- One-coordinate marginal of the nuclear sampling law. -/
+theorem nuclearLaw_marginal (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) :
+    (nuclearLaw M ν).map (fun R => R a) = ν := by
+  exact (measurePreserving_eval (fun _ : Fin M => ν) a).map_eq
+
+/-- Distinct coordinates have the actual product marginal, not merely
+    matching first and second moments. -/
+theorem nuclearLaw_pair_marginal (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b) :
+    (nuclearLaw M ν).map (fun R => (R a,R b)) = ν.prod ν := by
+  have hInd : iIndepFun
+      (fun (i : Fin M) (R : Fin M → Position) => R i) (nuclearLaw M ν) := by
+    unfold nuclearLaw
+    exact iIndepFun_pi (X := fun _ : Fin M => id)
+      (fun _ => aemeasurable_id)
+  have ha : AEMeasurable (fun R : Fin M → Position => R a)
+      (nuclearLaw M ν) := (measurable_pi_apply a).aemeasurable
+  have hb : AEMeasurable (fun R : Fin M → Position => R b)
+      (nuclearLaw M ν) := (measurable_pi_apply b).aemeasurable
+  rw [(hInd.indepFun hab).map_prod_eq_prod_map_map ha hb,
+    nuclearLaw_marginal, nuclearLaw_marginal]
+
+/-- With an atomless nuclear sampling law, every finite list of sampled
+    positions is pairwise distinct almost surely. -/
+theorem nuclearLaw_ae_injective (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] [NullSingletonClass ν] :
+    ∀ᵐ R ∂(nuclearLaw M ν), Function.Injective R := by
+  have hs : MeasurableSet {z : Position × Position | z.1 ≠ z.2} :=
+    (measurableSet_eq_fun measurable_fst measurable_snd).compl
+  have hprod : ∀ᵐ z ∂ν.prod ν, z.1 ≠ z.2 := by
+    apply (Measure.ae_prod_mem_iff_ae_ae_mem hs).2
+    exact Filter.Eventually.of_forall (fun x =>
+      (ν.ae_ne x).mono (fun y hy => Ne.symm hy))
+  have hpair (a b : Fin M) (hab : a ≠ b) :
+      ∀ᵐ R ∂(nuclearLaw M ν), R a ≠ R b := by
+    have hm : Measurable (fun R : Fin M → Position => (R a,R b)) := by
+      fun_prop
+    apply (ae_map_iff hm.aemeasurable hs).1
+    rw [nuclearLaw_pair_marginal M ν a b hab]
+    exact hprod
+  have hall : ∀ᵐ R ∂(nuclearLaw M ν),
+      ∀ a b : Fin M, a ≠ b → R a ≠ R b := by
+    apply Filter.eventually_all.2
+    intro a
+    apply Filter.eventually_all.2
+    intro b
+    by_cases hab : a = b
+    · exact Filter.Eventually.of_forall fun _ h => False.elim (h hab)
+    · exact (hpair a b hab).mono fun _ h _ => h
+  exact hall.mono fun R h a b he =>
+    Classical.byContradiction fun hab => h a b hab he
+
+/-- One-nucleus expectation, for any measurable real potential. -/
+theorem nuclearLaw_integral_one (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) (f : Position → ℝ)
+    (hf : Measurable f) :
+    (∫ R, f (R a) ∂(nuclearLaw M ν)) = ∫ x, f x ∂ν := by
+  have hm : Measurable (fun R : Fin M → Position => R a) :=
+    measurable_pi_apply a
+  rw [← integral_map hm.aemeasurable hf.aestronglyMeasurable,
+    nuclearLaw_marginal]
+
+/-- Pair interaction expectation, specializing the preceding law
+    to the inverse-distance kernel gives the required Coulomb integral. -/
+theorem nuclearLaw_integral_pair (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b)
+    (f : Position × Position → ℝ) (hf : Measurable f) :
+    (∫ R, f (R a,R b) ∂(nuclearLaw M ν)) = ∫ z, f z ∂ν.prod ν := by
+  have hm : Measurable (fun R : Fin M → Position => (R a,R b)) := by
+    fun_prop
+  rw [← integral_map hm.aemeasurable hf.aestronglyMeasurable,
+    nuclearLaw_pair_marginal M ν a b hab]
+
+/-- The missing diagonal term in the discrete nuclear self-energy is
+    exactly N²/(2M), not an asymptotic estimate. -/
+theorem nuclear_self_energy_correction (N M D : ℝ) (hM : 0 < M) :
+    M*(M-1)/2 * (N/M)^2 * D =
+      N^2/2*D - N^2/(2*M)*D := by
+  field_simp [ne_of_gt hM] <;> ring
+
+end PC000597
+
+#print axioms PC000597.nuclearLaw_marginal
+#print axioms PC000597.nuclearLaw_pair_marginal
+#print axioms PC000597.nuclearLaw_ae_injective
+#print axioms PC000597.nuclearLaw_integral_one
+#print axioms PC000597.nuclearLaw_integral_pair
+#print axioms PC000597.nuclear_self_energy_correction
