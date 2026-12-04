@@ -5860,3 +5860,169 @@ end PC000597
 
 #print axioms PC000597.nuclearLaw_pair_sum
 #print axioms PC000597.pairedPointScalar_average
+
+namespace PC000597
+
+theorem pointOrbital_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j))
+    (R : Position) (j k : ι) :
+    Integrable (fun x => (coulombKernel (x,R)*u j x)*u k x) volume := by
+  have hs : HasCompactSupport (fun x => u j x*u k x) := by
+    apply HasCompactSupport.intro (hc j)
+    intro x hx
+    have hz : u j x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have h := LocallyIntegrable.integrable_smul_right_of_hasCompactSupport
+    (coulomb_shift_locallyIntegrable R) ((hu j).mul (hu k)) hs
+  simpa only [coulombKernel,smul_eq_mul,mul_assoc] using h
+
+theorem pairedState_onebody_integrable (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (V : Position → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y*u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => (V y*u j y)*u k y) volume) :
+    Integrable (fun x : Configuration (N+2) =>
+      (∑ i : Fin (N+2), V (x i))*(pairedSpatialState (N+2) K u a x)^2) volume := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he (x : Configuration (N+2)) :
+      headState u (fun r y => V y*u r y) c x * headState u u c x =
+        V (x 0)*(φ x)^2 := by
+    rw [headState_mul_potential,headState_eq_linearTensor]
+    change _ = V (x 0)*(pairedSpatialState (N+2) K u a x)^2
+    rw [pairedSpatialState_eq_linearTensor]
+    dsimp [c]
+    ring
+  have h₀ : Integrable (fun x => V (x 0)*(φ x)^2) volume := by
+    have h := headState_product_integrable u (fun r y => V y*u r y) u c c hi hv
+    simpa only [he] using h
+  have hI (i : Fin (N+2)) : Integrable (fun x => V (x i)*(φ x)^2) volume := by
+    have h := configuration_integrable_perm (Equiv.swap 0 i)
+      (fun x => V (x 0)*(φ x)^2) h₀
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,
+      pairedSpatialState_symmetric] using h
+  simp_rw [Finset.sum_mul]
+  exact integrable_finsetSum _ fun i _ => hI i
+
+theorem pairedState_twobody_integrable (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0) :
+    Integrable (fun x : Configuration (N+2) =>
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then coulombKernel (x i,x j) else 0)*
+        (pairedSpatialState (N+2) K u a x)^2) volume := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  let j₀ := Fin.succ (0 : Fin (N+1))
+  have hne : (0 : Fin (N+2)) ≠ j₀ := by simp [j₀]
+  have hi (b d : Fin (N+2) → Option (Fin K)) :=
+    orbitalTensor_twobody_integrable N u b d coulombKernel coulomb_pair_locallyIntegrable L hL hu hz
+  have hf : Integrable (fun x : Configuration (N+2) =>
+      coulombKernel (x 0,x j₀)*(φ x)^2) volume := by
+    have h := linearTensor_twobody_integrable u coulombKernel c c hi
+    simpa only [φ,c,j₀,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using h
+  have hI (i j : Fin (N+2)) : Integrable (fun x : Configuration (N+2) =>
+      (if i < j then coulombKernel (x i,x j) else 0)*(φ x)^2) volume := by
+    by_cases hij : i < j
+    · simp only [hij,if_true]
+      exact symmetric_pair_integrable φ coulombKernel
+        (pairedSpatialState_symmetric (N+2) K u a) 0 j₀ i j hne (ne_of_lt hij) hf
+    · simp [hij]
+  simp_rw [Finset.sum_mul]
+  exact integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hI i j
+
+/-- Identification of the scalar expression with the actual official
+    Coulomb potential integrated against the normalized spatial state. -/
+theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (R : Fin M → Position)
+    (hN : 2*K ≤ N+2) (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y*u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0) :
+    Integrable (fun x : Configuration (N+2) =>
+      coulombPotential R (equalCharges (N+2) M) x*(pairedSpatialState (N+2) K u a x)^2) volume ∧
+    (∫ x : Configuration (N+2),
+      coulombPotential R (equalCharges (N+2) M) x*(pairedSpatialState (N+2) K u a x)^2) =
+      pairedPointScalar N K M a u R := by
+  classical
+  let φ := pairedSpatialState (N+2) K u a
+  let z : ℝ := ((N+2 : ℕ) : ℝ)/(M : ℝ)
+  let E (x : Configuration (N+2)) := (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+    if i < j then coulombKernel (x i,x j) else 0)*(φ x)^2
+  let A (b : Fin M) (x : Configuration (N+2)) :=
+    (∑ i : Fin (N+2), coulombKernel (x i,R b))*(φ x)^2
+  let C : ℝ := ∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0
+  have hc (j : Option (Fin K)) : HasCompactSupport (u j) := HasCompactSupport.intro hL (hz j)
+  have hE : Integrable E volume := pairedState_twobody_integrable N K a u L hL hu hz
+  have hAe (b : Fin M) : Integrable (A b) volume :=
+    pairedState_onebody_integrable N K a u (fun x => coulombKernel (x,R b)) hi
+      (pointOrbital_integrable u hu hc (R b))
+  have hA : Integrable (fun x => ∑ b : Fin M, A b x) volume :=
+    integrable_finsetSum _ fun b _ => hAe b
+  have hnorm := pairedSpatialState_normalized (N+2) K u a hN hi ho
+  have hφc : Continuous φ := by
+    have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
+      funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
+    rw [h]
+    exact linearTensor_continuous u _ hu
+  have hφs : HasCompactSupport φ := by
+    have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
+      funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
+    rw [h]
+    exact linearTensor_hasCompactSupport u _ L hL hz
+  have hφsq : HasCompactSupport (fun x => (φ x)^2) := by
+    apply HasCompactSupport.intro hφs
+    intro x hx
+    have hzero : φ x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hzero]
+  have hφ : Integrable (fun x => (φ x)^2) volume :=
+    (hφc.pow 2).integrable_of_hasCompactSupport hφsq
+  have he (x : Configuration (N+2)) :
+      coulombPotential R (equalCharges (N+2) M) x*(φ x)^2 =
+      E x-z*(∑ b : Fin M, A b x)+(z^2*C)*(φ x)^2 := by
+    unfold coulombPotential E A C equalCharges coulombKernel
+    simp_rw [div_eq_mul_inv,← Finset.mul_sum,← Finset.sum_mul]
+    have hswap : (∑ i : Fin (N+2), ∑ b : Fin M, ‖x i-R b‖⁻¹) =
+        ∑ b : Fin M, ∑ i : Fin (N+2), ‖x i-R b‖⁻¹ := Finset.sum_comm
+    rw [hswap]
+    have hsum : (∑ b : Fin M, ∑ c : Fin M,
+        if b < c then z*z*‖R b-R c‖⁻¹ else 0) =
+        z^2*(∑ b : Fin M, ∑ c : Fin M, if b < c then ‖R b-R c‖⁻¹ else 0) := by
+      simp_rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro c _
+      by_cases hbc : b < c <;> simp [hbc,pow_two]
+    change _ = _
+    rw [hsum]
+    ring
+  have hzi := hA.const_mul z
+  have hCi := hφ.const_mul (z^2*C)
+  have hAt (b : Fin M) : (∫ x, A b x) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+        condensatePotential (u r) coulombKernel (R b) := by
+    unfold A
+    rw [pairedSpatialState_onebody_energy N K a u _ hN hi
+      (pointOrbital_integrable u hu hc (R b)) ho]
+    unfold condensatePotential
+    simp only [mul_assoc]
+  constructor
+  · simpa only [← show pairedSpatialState (N+2) K u a = φ from rfl,he] using
+      (hE.sub hzi).add hCi
+  · change (∫ x, coulombPotential R (equalCharges (N+2) M) x*(φ x)^2) = _
+    simp_rw [he]
+    change (∫ x, ((E-(fun x => z*(∑ b : Fin M, A b x)))+
+      (fun x => (z^2*C)*(φ x)^2)) x) = _
+    rw [integral_add' (hE.sub hzi) hCi,integral_sub' hE hzi,integral_const_mul,
+      integral_finsetSum _ (fun b _ => hAe b)]
+    simp_rw [hAt]
+    rw [integral_const_mul,show (∫ x, (φ x)^2) = 1 from hnorm,mul_one]
+    unfold E
+    rw [pairedSpatialState_twobody_energy N K u a coulombKernel
+      coulomb_pair_locallyIntegrable L hL hu hz ho]
+    rfl
+
+end PC000597
+
+#print axioms PC000597.pairedPointScalar_eq_integral
