@@ -4424,3 +4424,66 @@ end PC000597
 #print axioms PC000597.symmetric_onebody_energy
 #print axioms PC000597.pairedSpatialState_onebody_energy
 #print axioms PC000597.condensatePotential_matrix
+
+namespace PC000597
+
+def coulombKernel (z : Position × Position) : ℝ := ‖z.1-z.2‖⁻¹
+
+theorem coulombKernel_swap (z : Position × Position) :
+    coulombKernel z.swap = coulombKernel z := by
+  simp only [coulombKernel, Prod.fst_swap,Prod.snd_swap,norm_sub_rev]
+
+/-- The actual continuous-background Coulomb energy on configuration space,
+    not an independently postulated matrix Hamiltonian. -/
+def pairedBackgroundEnergy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) : ℝ :=
+  (∫ x : Configuration (N+2),
+    (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+      if i < j then coulombKernel (x i,x j) else 0) *
+        (pairedSpatialState (N+2) K u a x)^2) -
+  ((N+2 : ℕ) : ℝ) *
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), condensatePotential (u none) coulombKernel (x i)) *
+        (pairedSpatialState (N+2) K u a x)^2) +
+  ((N+2 : ℕ) : ℝ)^2/2 * twoBodyOrbitalMatrix u coulombKernel none none none none
+
+theorem pairedBackgroundEnergy_eq_scalar (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    pairedBackgroundEnergy N K a u = pairedBackgroundScalar N K a u coulombKernel := by
+  let V := condensatePotential (u none) coulombKernel
+  have hV (j k : Option (Fin K)) :=
+    condensatePotential_matrix u none j k coulombKernel
+      (coulomb_orbital_integrable u L hL hu hz none j none k)
+  unfold pairedBackgroundEnergy pairedBackgroundScalar
+  rw [pairedSpatialState_twobody_energy N K u a coulombKernel
+    coulomb_pair_locallyIntegrable L hL hu hz ho,
+    pairedSpatialState_onebody_energy N K a u V hN hi
+      (fun j k => (hV j k).1) ho]
+  simp_rw [(hV _ _).2]
+
+/-- Equation (9) of the working proof, now for the actual Coulomb integrals
+    of the real paired wave function in the continuous background. -/
+theorem pairedBackgroundEnergy_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    Tendsto (fun N : ℕ => pairedBackgroundEnergy N K a u / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (-(twoBodyOrbitalMatrix u coulombKernel none none none none)/2 -
+        ((Real.sqrt 2*a-2*a^2)/(1+a^2)) *
+          ∑ j : Fin K, twoBodyOrbitalMatrix u coulombKernel none (some j) (some j) none)) := by
+  apply (pairedBackgroundScalar_tendsto K a u coulombKernel coulombKernel_swap).congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedBackgroundEnergy_eq_scalar N K a u (by omega) L hL hu hz hi ho]
+
+end PC000597
+
+#print axioms PC000597.coulombKernel_swap
+#print axioms PC000597.pairedBackgroundEnergy_eq_scalar
+#print axioms PC000597.pairedBackgroundEnergy_tendsto
