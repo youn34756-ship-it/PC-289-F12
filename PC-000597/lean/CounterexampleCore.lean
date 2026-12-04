@@ -3398,3 +3398,189 @@ end PC000597
 
 #print axioms PC000597.pairedTwoBodyScaledSum_split
 #print axioms PC000597.pairedTwoBodyScaledSum_decomposition
+
+namespace PC000597
+
+def configurationPerm {N : ℕ} (σ : Equiv.Perm (Fin N)) :
+    Configuration N ≃ᵐ Configuration N :=
+  MeasurableEquiv.piCongrLeft (fun _ : Fin N => Position) σ.symm
+
+theorem configurationPerm_apply {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (x : Configuration N) : configurationPerm σ x = x ∘ σ := by
+  funext i
+  have h := Equiv.piCongrLeft_apply_apply
+    (β := fun _ : Fin N => Position) σ.symm x (σ i)
+  simpa [configurationPerm,MeasurableEquiv.coe_piCongrLeft,Function.comp_def] using h
+
+theorem configurationPerm_measurePreserving {N : ℕ} (σ : Equiv.Perm (Fin N)) :
+    MeasurePreserving (configurationPerm σ) volume volume :=
+  volume_measurePreserving_piCongrLeft (fun _ : Fin N => Position) σ.symm
+
+/-- The actual configuration-space integral is invariant under relabeling. -/
+theorem configuration_integral_perm {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (f : Configuration N → ℝ) :
+    (∫ x, f (x ∘ σ)) = ∫ x, f x := by
+  have h := (configurationPerm_measurePreserving σ).integral_comp' f
+  simpa only [configurationPerm_apply] using h
+
+theorem configuration_integrable_perm {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (f : Configuration N → ℝ) (hf : Integrable f volume) :
+    Integrable (fun x => f (x ∘ σ)) volume := by
+  have h := (configurationPerm_measurePreserving σ).integrable_comp_of_integrable hf
+  simpa only [Function.comp_apply,configurationPerm_apply] using h
+
+/-- A permutation maps any ordered pair of distinct labels to any other. -/
+theorem exists_perm_pair {N : ℕ} (i j k l : Fin N)
+    (hij : i ≠ j) (hkl : k ≠ l) :
+    ∃ σ : Equiv.Perm (Fin N), σ i = k ∧ σ j = l := by
+  let τ := Equiv.swap i k
+  have hi : τ i = k := Equiv.swap_apply_left _ _
+  have hj : τ j ≠ k := by
+    rw [← hi]
+    exact fun h => hij (τ.injective h).symm
+  let υ := Equiv.swap (τ j) l
+  refine ⟨υ * τ, ?_, ?_⟩
+  · change υ (τ i) = k
+    rw [hi]
+    exact Equiv.swap_apply_of_ne_of_ne (Ne.symm hj) hkl
+  · change υ (τ j) = l
+    exact Equiv.swap_apply_left _ _
+
+/-- In a symmetric state all ordered distinct-particle pair expectations
+    are exactly equal as configuration-space integrals. -/
+theorem symmetric_pair_integral_eq {N : ℕ} (φ : Configuration N → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (i j k l : Fin N) (hij : i ≠ j) (hkl : k ≠ l) :
+    (∫ x, W (x i,x j) * (φ x)^2) =
+      ∫ x, W (x k,x l) * (φ x)^2 := by
+  obtain ⟨σ,hi,hj⟩ := exists_perm_pair i j k l hij hkl
+  have h := configuration_integral_perm σ
+    (fun x => W (x i,x j) * (φ x)^2)
+  simpa only [Function.comp_apply,hi,hj,hφ] using h.symm
+
+theorem symmetric_pair_integrable {N : ℕ} (φ : Configuration N → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (i j k l : Fin N) (hij : i ≠ j) (hkl : k ≠ l)
+    (h : Integrable (fun x => W (x i,x j) * (φ x)^2) volume) :
+    Integrable (fun x => W (x k,x l) * (φ x)^2) volume := by
+  obtain ⟨σ,hi,hj⟩ := exists_perm_pair i j k l hij hkl
+  have hp := configuration_integrable_perm σ
+    (fun x => W (x i,x j) * (φ x)^2) h
+  simpa only [Function.comp_apply,hi,hj,hφ] using hp
+
+/-- Exact combinatorial factor for the unordered electron pairs. -/
+theorem unordered_pair_sum_const (N : ℕ) (C : ℝ) :
+    (∑ i : Fin N, ∑ j : Fin N, if i < j then C else 0) =
+      (N : ℝ)*((N : ℝ)-1)/2*C := by
+  classical
+  let S := ∑ i : Fin N, ∑ j : Fin N, if i < j then C else 0
+  have hswap : (∑ i : Fin N, ∑ j : Fin N, if j < i then C else 0) = S := by
+    exact Finset.sum_comm
+  have hterm (i j : Fin N) :
+      (if i < j then C else 0) + (if j < i then C else 0) =
+      (if i = j then 0 else C) := by
+    rcases lt_trichotomy i j with h|h|h
+    · simp [h,ne_of_lt h,not_lt_of_ge h.le]
+    · subst j; simp
+    · simp [h,ne_of_gt h,not_lt_of_ge h.le]
+  have hrow (i : Fin N) : (∑ j : Fin N, if i = j then 0 else C) =
+      ((N : ℝ)-1)*C := by
+    have hdiag : (∑ j : Fin N, if i = j then C else 0) = C := by
+      rw [Finset.sum_eq_single i]
+      · simp
+      · intro j _ hj
+        simp [Ne.symm hj]
+      · simp
+    have h : (∑ j : Fin N, if i = j then 0 else C) +
+        (∑ j : Fin N, if i = j then C else 0) = ∑ _ : Fin N, C := by
+      rw [← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases he : i = j <;> simp [he]
+    rw [hdiag] at h
+    simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul] at h
+    linarith
+  have hdouble : S + S = (N : ℝ)*((N : ℝ)-1)*C := by
+    calc
+      _ = S + (∑ i : Fin N, ∑ j : Fin N, if j < i then C else 0) := by rw [hswap]
+      _ = ∑ i : Fin N, ∑ j : Fin N,
+          ((if i < j then C else 0) + (if j < i then C else 0)) := by
+        unfold S
+        simp only [Finset.sum_add_distrib]
+      _ = ∑ i : Fin N, ∑ j : Fin N, if i = j then 0 else C := by simp_rw [hterm]
+      _ = _ := by
+        simp_rw [hrow]
+        simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+        ring
+  change S = _
+  linarith
+
+/-- The actual expectation of the complete electron-electron term is the
+    first-pair matrix element multiplied by N(N-1)/2. -/
+theorem symmetric_twobody_energy {N : ℕ} (φ : Configuration (N+2) → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin (N+2))) x, φ (x ∘ σ) = φ x)
+    (hi : Integrable (fun x => W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) volume) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) * (φ x)^2) =
+      (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)/2) *
+      (∫ x : Configuration (N+2), W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) := by
+  classical
+  let j₀ := Fin.succ (0 : Fin (N+1))
+  have hne : (0 : Fin (N+2)) ≠ j₀ := by simp [j₀]
+  let f (i j : Fin (N+2)) (x : Configuration (N+2)) :=
+    if i < j then W (x i,x j)*(φ x)^2 else 0
+  have hf (i j : Fin (N+2)) : Integrable (f i j) volume := by
+    by_cases h : i < j
+    · simpa [f,h] using symmetric_pair_integrable φ W hφ 0 j₀ i j hne (ne_of_lt h) hi
+    · simp [f,h]
+  have he (x : Configuration (N+2)) :
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) * (φ x)^2 =
+      ∑ i : Fin (N+2), ∑ j : Fin (N+2), f i j x := by
+    simp_rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro i _
+    apply Finset.sum_congr rfl
+    intro j _
+    by_cases h : i < j <;> simp [f,h]
+  let C := ∫ x : Configuration (N+2), W (x 0,x j₀) * (φ x)^2
+  calc
+    _ = ∫ x, ∑ i, ∑ j, f i j x := by simp_rw [he]
+    _ = ∑ i, ∫ x, ∑ j, f i j x := by
+      apply integral_finsetSum
+      intro i _
+      exact integrable_finsetSum _ fun j _ => hf i j
+    _ = ∑ i, ∑ j, ∫ x, f i j x := by
+      apply Finset.sum_congr rfl
+      intro i _
+      exact integral_finsetSum _ fun j _ => hf i j
+    _ = ∑ i : Fin (N+2), ∑ j : Fin (N+2), if i < j then C else 0 := by
+      apply Finset.sum_congr rfl
+      intro i _
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases h : i < j
+      · simp only [f,h,if_true]
+        exact symmetric_pair_integral_eq φ W hφ i j 0 j₀ (ne_of_lt h) hne
+      · simp [f,h]
+    _ = _ := by
+      rw [unordered_pair_sum_const]
+      push_cast
+      dsimp [C,j₀]
+      ring
+
+end PC000597
+
+#print axioms PC000597.configurationPerm_apply
+#print axioms PC000597.configurationPerm_measurePreserving
+#print axioms PC000597.configuration_integral_perm
+#print axioms PC000597.configuration_integrable_perm
+#print axioms PC000597.exists_perm_pair
+#print axioms PC000597.symmetric_pair_integral_eq
+#print axioms PC000597.symmetric_pair_integrable
+#print axioms PC000597.unordered_pair_sum_const
+#print axioms PC000597.symmetric_twobody_energy
