@@ -8,6 +8,8 @@ For every positive coupling alpha and every positive mixed-condition constant c,
 
 - [Complete mathematical proof](PROOF.md)
 - [Audit and limitations](AUDIT.md)
+- [Lean verification record](LEAN_STATUS.md)
+- [Verified source and reproduction instructions](lean/README.md)
 - [Official problem PC-000597](https://openrsi.foundation/openrsi-physics/#commons/p/PC-000597)
 - [AIM problem 1039](https://github.com/MColbrook/AIM/blob/main/problems/1039-a-coupling-bound-independent-of-spin-multiplicity-for-relativistic-matter.md)
 
