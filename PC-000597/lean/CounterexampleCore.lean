@@ -2652,3 +2652,114 @@ end PC000597
 #print axioms PC000597.pairedCoeff_diagonal
 #print axioms PC000597.pairedCoeff_exchange
 #print axioms PC000597.pairedDiagonalSum_condensate_excited_tendsto
+
+namespace PC000597
+
+/-- Pullback of local integrability by a continuous measure-preserving map.
+    Compact cutoffs avoid assuming global integrability of the Coulomb kernel. -/
+theorem localIntegrable_measurePreserving_comp
+    {X Y : Type*} [TopologicalSpace X] [T2Space X] [PseudoMetrizableSpace X]
+    [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
+    [TopologicalSpace Y] [T2Space Y] [PseudoMetrizableSpace Y]
+    [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
+    {μ : Measure X} {ν : Measure Y} {f : X → Y} {g : Y → ℝ}
+    (hf : Continuous f) (hp : MeasurePreserving f μ ν)
+    (hg : LocallyIntegrable g ν) :
+    LocallyIntegrable (g ∘ f) μ := by
+  rw [locallyIntegrable_iff]
+  intro K hK
+  have hL : IsCompact (f '' K) := hK.image hf
+  have hgi := (hg.integrableOn_isCompact hL).integrable_indicator hL.isClosed.measurableSet
+  have hcomp := hp.integrable_comp_of_integrable hgi
+  apply hcomp.integrableOn.congr_fun _ hK.isClosed.measurableSet
+  intro x hx
+  change (f '' K).indicator g (f x) = g (f x)
+  exact Set.indicator_of_mem (Set.mem_image_of_mem f hx) _
+
+/-- On a product of locally finite Euclidean-type measures a locally
+    integrable function of the first coordinate remains locally integrable. -/
+theorem localIntegrable_prod_fst
+    {X Y : Type*} [TopologicalSpace X] [T2Space X] [PseudoMetrizableSpace X]
+    [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
+    [TopologicalSpace Y] [T2Space Y] [PseudoMetrizableSpace Y]
+    [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
+    {μ : Measure X} {ν : Measure Y} [SigmaFinite μ] [SigmaFinite ν]
+    [IsFiniteMeasureOnCompacts ν] {f : X → ℝ} (hf : LocallyIntegrable f μ) :
+    LocallyIntegrable (fun z : X × Y => f z.1) (μ.prod ν) := by
+  rw [locallyIntegrable_iff]
+  intro K hK
+  let A := Prod.fst '' K
+  let B := Prod.snd '' K
+  have hA : IsCompact A := hK.image continuous_fst
+  have hB : IsCompact B := hK.image continuous_snd
+  have h₁ : IntegrableOn f A μ := hf.integrableOn_isCompact hA
+  have h₂ : IntegrableOn (fun _ : Y => (1 : ℝ)) B ν :=
+    integrableOn_const hB.measure_lt_top.ne
+  have hprod : IntegrableOn (fun z : X × Y => f z.1) (A ×ˢ B) (μ.prod ν) := by
+    rw [IntegrableOn, ← Measure.prod_restrict]
+    simpa using h₁.mul_prod h₂
+  apply hprod.mono_set
+  intro z hz
+  exact ⟨Set.mem_image_of_mem Prod.fst hz, Set.mem_image_of_mem Prod.snd hz⟩
+
+/-- The Coulomb singularity |x|⁻¹ is locally integrable in dimension three. -/
+theorem coulomb_origin_locallyIntegrable :
+    LocallyIntegrable (fun x : Position => ‖x‖⁻¹) volume := by
+  apply locallyIntegrable_of_norm_le_rpow
+    (E := Position) (C := 1) (α := 1)
+  · norm_num [finrank_euclideanSpace]
+  · norm_num [finrank_euclideanSpace]
+  · filter_upwards [] with x
+    rw [Real.rpow_neg_one, one_mul, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg _))]
+  · exact (measurable_norm.inv).aestronglyMeasurable
+
+theorem coulomb_shift_locallyIntegrable (R : Position) :
+    LocallyIntegrable (fun x : Position => ‖x-R‖⁻¹) volume := by
+  have hp : MeasurePreserving (fun x : Position => x-R) volume volume := by
+    simpa only [sub_eq_add_neg] using
+      (measurePreserving_add_right (volume : Measure Position) (-R))
+  exact localIntegrable_measurePreserving_comp
+    (continuous_id.sub continuous_const) hp coulomb_origin_locallyIntegrable
+
+/-- The exact electron-electron Coulomb singularity on R³×R³ is locally
+    integrable; the diagonal is not removed or regularized. -/
+theorem coulomb_pair_locallyIntegrable :
+    LocallyIntegrable (fun z : Position × Position => ‖z.1-z.2‖⁻¹)
+      (volume.prod volume) := by
+  have h : LocallyIntegrable (fun z : Position × Position => ‖z.1‖⁻¹)
+      (volume.prod volume) := localIntegrable_prod_fst coulomb_origin_locallyIntegrable
+  exact localIntegrable_measurePreserving_comp
+    (f := fun z : Position × Position => (z.1-z.2,z.2))
+    ((continuous_fst.sub continuous_snd).prodMk continuous_snd)
+    (measurePreserving_sub_prod (volume : Measure Position) volume) h
+
+/-- Every Coulomb orbital matrix element is a genuine integrable function
+    for smooth compactly supported real orbitals. -/
+theorem coulomb_orbital_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ i, Continuous (u i)) (hz : ∀ i x, x ∉ K → u i x = 0)
+    (r s t w : ι) :
+    Integrable (fun z : Position × Position =>
+      ‖z.1-z.2‖⁻¹ * (u r z.1 * u t z.1) * (u s z.2 * u w z.2))
+      (volume.prod volume) := by
+  let f (z : Position × Position) :=
+    (u r z.1 * u t z.1) * (u s z.2 * u w z.2)
+  have hc : Continuous f := by dsimp [f]; fun_prop
+  have hs : HasCompactSupport f := by
+    apply HasCompactSupport.intro (hK.prod hK)
+    intro z h
+    by_cases h₁ : z.1 ∈ K
+    · have h₂ : z.2 ∉ K := fun hh => h ⟨h₁,hh⟩
+      simp [f,hz s z.2 h₂]
+    · simp [f,hz r z.1 h₁]
+  have hh := coulomb_pair_locallyIntegrable.integrable_smul_right_of_hasCompactSupport hc hs
+  simpa only [smul_eq_mul, f, mul_assoc] using hh
+
+end PC000597
+
+#print axioms PC000597.localIntegrable_measurePreserving_comp
+#print axioms PC000597.localIntegrable_prod_fst
+#print axioms PC000597.coulomb_origin_locallyIntegrable
+#print axioms PC000597.coulomb_shift_locallyIntegrable
+#print axioms PC000597.coulomb_pair_locallyIntegrable
+#print axioms PC000597.coulomb_orbital_integrable
