@@ -4088,3 +4088,184 @@ end PC000597
 #print axioms PC000597.orbitalTensor_twobody_integrable
 #print axioms PC000597.linearTensor_twobody_integrable
 #print axioms PC000597.pairedSpatialState_twobody_energy
+
+namespace PC000597
+
+/-- A product state with an arbitrary replacement of the first orbital.
+    This covers multiplication by a potential and differentiation of the
+    first particle, with the same spectator orbital family. -/
+def headTensor {N : ℕ} {ι : Type*}
+    (u v : ι → Position → ℝ) (r : ι) (b : Fin N → ι)
+    (x : Configuration (N+1)) : ℝ :=
+  v r (x 0) * orbitalTensor u b (fun i => x i.succ)
+
+theorem headTensor_eq_orbitalTensor {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (r : ι) (b : Fin N → ι) (x : Configuration (N+1)) :
+    headTensor u u r b x = orbitalTensor u (Fin.cons r b) x := by
+  unfold headTensor orbitalTensor
+  rw [Fin.prod_univ_succ]
+  simp only [Fin.cons_zero,Fin.cons_succ]
+
+theorem headTensor_overlap {N : ℕ} {ι : Type*}
+    (u v w : ι → Position → ℝ) (r t : ι) (b d : Fin N → ι) :
+    (∫ x : Configuration (N+1), headTensor u v r b x * headTensor u w t d x) =
+      (∫ y, v r y * w t y) * (∫ x, orbitalTensor u b x * orbitalTensor u d x) := by
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (N+1) => Position) 0
+  have h : MeasurePreserving e := volume_preserving_piFinSuccAbove _ _
+  calc
+    _ = ∫ z : Position × Configuration N,
+        (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2) := by
+      rw [← h.symm.integral_comp']
+      apply integral_congr_ae
+      filter_upwards [] with z
+      simp only [headTensor,e,MeasurableEquiv.piFinSuccAbove_symm_apply,
+        Fin.insertNthEquiv,Fin.insertNth_zero,Fin.cons_zero,Fin.cons_succ]
+      ring
+    _ = _ := integral_prod_mul _ _
+
+theorem headTensor_product_integrable {N : ℕ} {ι : Type*}
+    (u v w : ι → Position → ℝ) (r t : ι) (b d : Fin N → ι)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : Integrable (fun y => v r y * w t y) volume) :
+    Integrable (fun x : Configuration (N+1) =>
+      headTensor u v r b x * headTensor u w t d x) volume := by
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (N+1) => Position) 0
+  have h : MeasurePreserving e := volume_preserving_piFinSuccAbove _ _
+  have hp := hv.mul_prod (orbitalTensor_product_integrable u b d hi)
+  have hc := h.integrable_comp_of_integrable hp
+  apply hc.congr
+  filter_upwards [] with x
+  change (v r (e x).1 * w t (e x).1) *
+      (orbitalTensor u b (e x).2 * orbitalTensor u d (e x).2) =
+      headTensor u v r b x * headTensor u w t d x
+  change (v r (x 0) * w t (x 0)) *
+      (orbitalTensor u b (fun i => x i.succ) *
+        orbitalTensor u d (fun i => x i.succ)) = _
+  unfold headTensor
+  ring
+
+def headState {N : ℕ} {ι : Type*} [Fintype ι]
+    (u v : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (x : Configuration (N+1)) : ℝ :=
+  ∑ r : ι, ∑ b : Fin N → ι, c (Fin.cons r b) * headTensor u v r b x
+
+theorem headState_eq_linearTensor {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (x : Configuration (N+1)) :
+    headState u u c x = linearTensor u c x := by
+  classical
+  unfold headState linearTensor
+  simp_rw [headTensor_eq_orbitalTensor]
+  let f (b : Fin (N+1) → ι) := c b * orbitalTensor u b x
+  change (∑ r : ι, ∑ b : Fin N → ι, f (Fin.cons r b)) = ∑ b, f b
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) f,
+    Fintype.sum_prod_type]
+
+/-- Exact one-body reduced inner product, derived from the actual
+    configuration-space integral, for any replacement orbitals. -/
+theorem headState_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u v w : ι → Position → ℝ) (c d : (Fin (N+1) → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x, headState u v c x * headState u w d x) =
+      ∑ r : ι, ∑ t : ι, singleReducedCoefficient (N := N) c d r t *
+        (∫ y, v r y * w t y) := by
+  classical
+  let f (p q : ι × (Fin N → ι)) (x : Configuration (N+1)) : ℝ :=
+    (c (Fin.cons p.1 p.2) * d (Fin.cons q.1 q.2)) *
+      (headTensor u v p.1 p.2 x * headTensor u w q.1 q.2 x)
+  have hf (p q : ι × (Fin N → ι)) : Integrable (f p q) volume :=
+    (headTensor_product_integrable u v w p.1 q.1 p.2 q.2 hi (hv p.1 q.1)).const_mul _
+  have he (x : Configuration (N+1)) :
+      headState u v c x * headState u w d x =
+        ∑ p : ι × (Fin N → ι), ∑ q : ι × (Fin N → ι), f p q x := by
+    unfold headState
+    simp_rw [Fintype.sum_prod_type,Finset.sum_mul_sum]
+    simp_rw [Finset.sum_mul,Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro r _
+    apply Finset.sum_congr rfl
+    intro b _
+    apply Finset.sum_congr rfl
+    intro t _
+    apply Finset.sum_congr rfl
+    intro e _
+    dsimp [f]
+    ring
+  calc
+    _ = ∫ x, ∑ p, ∑ q, f p q x := by simp_rw [he]
+    _ = ∑ p, ∫ x, ∑ q, f p q x := by
+      apply integral_finsetSum
+      intro p _
+      exact integrable_finsetSum _ fun q _ => hf p q
+    _ = ∑ p, ∑ q, ∫ x, f p q x := by
+      apply Finset.sum_congr rfl
+      intro p _
+      exact integral_finsetSum _ fun q _ => hf p q
+    _ = ∑ r : ι, ∑ b : Fin N → ι, ∑ t : ι, ∑ e : Fin N → ι,
+        (c (Fin.cons r b) * d (Fin.cons t e)) *
+          ((∫ y, v r y * w t y) * (if b = e then 1 else 0)) := by
+      simp_rw [Fintype.sum_prod_type]
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro t _
+      apply Finset.sum_congr rfl
+      intro e _
+      dsimp only [f]
+      rw [integral_const_mul,headTensor_overlap,orbitalTensor_orthonormal u ho]
+    _ = ∑ r : ι, ∑ b : Fin N → ι, ∑ t : ι,
+        (c (Fin.cons r b) * d (Fin.cons t b)) * (∫ y, v r y * w t y) := by
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro t _
+      rw [Finset.sum_eq_single b]
+      · simp
+      · intro e _ he
+        simp [Ne.symm he]
+      · simp
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro t _
+      unfold singleReducedCoefficient
+      rw [Finset.sum_mul]
+
+/-- The actual single-coordinate quadratic form in the paired trial state
+    is diagonal in the orbital labels; this includes the background and
+    the derivative form. -/
+theorem pairedHeadState_overlap (N K : ℕ) (a : ℝ)
+    (u v w : Option (Fin K) → Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    ((N+2 : ℕ) : ℝ) *
+      (∫ x, headState u v (pairedCoeff (N+2) K a) x *
+        headState u w (pairedCoeff (N+2) K a) x) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r * (∫ y, v r y * w r y) := by
+  classical
+  rw [headState_overlap u v w _ _ hi hv ho,Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro r _
+  rw [Finset.sum_eq_single r,← mul_assoc,pairedSingle_diagonal N K a r hN]
+  · intro t _ ht
+    rw [pairedSingle_offdiagonal N K a r t (Ne.symm ht) hN,zero_mul]
+  · simp
+
+end PC000597
+
+#print axioms PC000597.headTensor_eq_orbitalTensor
+#print axioms PC000597.headTensor_overlap
+#print axioms PC000597.headTensor_product_integrable
+#print axioms PC000597.headState_eq_linearTensor
+#print axioms PC000597.headState_overlap
+#print axioms PC000597.pairedHeadState_overlap
