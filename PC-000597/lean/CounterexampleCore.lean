@@ -2186,3 +2186,198 @@ end PC000597
 #print axioms PC000597.pairedCoeff_comp
 #print axioms PC000597.linearTensor_twobody_reduced
 #print axioms PC000597.pairedCoeff_pair_expansion
+
+namespace PC000597
+
+/-- The remainder removes exactly two particles when the selected slots
+    are occupied. This identity is useful for every parity selection rule. -/
+theorem pairRemainder_add {ι : Type*} [DecidableEq ι] (n : ι → ℕ)
+    (r s j : ι) (h : pairValid n r s) :
+    pairRemainder n r s j + (if r = j then 1 else 0) +
+      (if s = j then 1 else 0) = n j := by
+  have hr := h.1
+  have hs := h.2
+  unfold pairRemainder removeOccupation at *
+  by_cases h₁ : r = j <;> by_cases h₂ : s = j
+  · subst r
+    subst s
+    simp only [if_true] at *
+    omega
+  · subst r
+    simp only [h₂, if_true, if_false, Nat.sub_zero, add_zero] at *
+    omega
+  · subst s
+    simp only [h₁, if_true, if_false, Nat.sub_zero, add_zero] at *
+    omega
+  · simp [h₁,h₂]
+
+/-- If an excited mode occurs with different parity among the removed
+    slots, the paired-state occupation sectors have zero transition. -/
+theorem pairedSector_parity_zero (N K : ℕ) (S T : Finset (Fin K))
+    (r s t w : Option (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2)
+    (hpar :
+      ((if r = some j then 1 else 0) + (if s = some j then 1 else 0) : ℕ) % 2 ≠
+      ((if t = some j then 1 else 0) + (if w = some j then 1 else 0) : ℕ) % 2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) r s t w = 0 := by
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+  apply if_neg
+  rintro ⟨hs,ht,he⟩
+  have h₁ := pairRemainder_add _ r s (some j) hs
+  have h₂ := pairRemainder_add _ t w (some j) ht
+  rw [congrFun he (some j)] at h₁
+  change _ = (if j ∈ S then 2 else 0 : ℕ) at h₁
+  change _ = (if j ∈ T then 2 else 0 : ℕ) at h₂
+  by_cases hS : j ∈ S <;> by_cases hT : j ∈ T <;>
+    simp only [hS,hT,if_true,if_false] at h₁ h₂ <;> omega
+
+theorem pairedCoeff_parity_zero (N K : ℕ) (a : ℝ)
+    (r s t w : Option (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2)
+    (hpar :
+      ((if r = some j then 1 else 0) + (if s = some j then 1 else 0) : ℕ) % 2 ≠
+      ((if t = some j then 1 else 0) + (if w = some j then 1 else 0) : ℕ) % 2) :
+    pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r s t w = 0 := by
+  have h := pairedCoeff_pair_expansion N K a r s t w
+  have hz : (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        ∑ T ∈ (Finset.univ : Finset (Fin K)).powerset,
+          (pairedAmplitude a S * pairedAmplitude a T) *
+            sectorPair (N := N) (pairedOccupation (N+2) K S)
+              (pairedOccupation (N+2) K T) r s t w) = 0 := by
+    apply Finset.sum_eq_zero
+    intro S _
+    apply Finset.sum_eq_zero
+    intro T _
+    rw [pairedSector_parity_zero N K S T r s t w j hN hpar, mul_zero]
+  rw [hz] at h
+  exact (mul_eq_zero.mp h).resolve_left (by positivity)
+
+/-- The only nonzero transfer from two condensate slots to two slots of
+    excited mode j connects T with insert j T, with j absent from T. -/
+theorem pairedSector_pair_excitation_condition (N K : ℕ)
+    (S T : Finset (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2) :
+    (pairValid (pairedOccupation (N+2) K S) (some j) (some j) ∧
+      pairValid (pairedOccupation (N+2) K T) none none ∧
+      pairRemainder (pairedOccupation (N+2) K S) (some j) (some j) =
+        pairRemainder (pairedOccupation (N+2) K T) none none) ↔
+      S = insert j T ∧ j ∉ T := by
+  classical
+  constructor
+  · rintro ⟨hS,hT,he⟩
+    have hjS : j ∈ S := by
+      have h := hS.1
+      change 0 < (if j ∈ S then 2 else 0 : ℕ) at h
+      by_contra hn
+      simp [hn] at h
+    have hjT : j ∉ T := by
+      have h := congrFun he (some j)
+      simp [pairRemainder,removeOccupation,pairedOccupation,hjS] at h
+      by_contra hn
+      simp [hn] at h
+    refine ⟨?_,hjT⟩
+    ext k
+    by_cases hk : k = j
+    · subst k
+      simp [hjS]
+    · have h := congrFun he (some k)
+      have hjk : j ≠ k := Ne.symm hk
+      simp [pairRemainder,removeOccupation,pairedOccupation,hjk] at h
+      by_cases h₁ : k ∈ S <;> by_cases h₂ : k ∈ T <;> simp_all
+  · rintro ⟨rfl,hj⟩
+    have hcard : (insert j T).card ≤ K := by
+      simpa using (insert j T).card_le_univ
+    rw [Finset.card_insert_of_notMem hj] at hcard
+    have hsize : 2*T.card+2 ≤ N+2 := by omega
+    refine ⟨?_,?_,?_⟩
+    · simp [pairValid,removeOccupation,pairedOccupation]
+    · simp only [pairValid,removeOccupation,pairedOccupation,if_true]
+      omega
+    · funext k
+      cases k with
+      | none =>
+        simp only [pairRemainder,removeOccupation,pairedOccupation,
+          Option.some_ne_none, if_false, if_true, Nat.sub_zero,
+          Finset.card_insert_of_notMem hj]
+        omega
+      | some k =>
+        by_cases hk : k = j
+        · subst k
+          simp [pairRemainder,removeOccupation,pairedOccupation,hj]
+        · have hjk : j ≠ k := Ne.symm hk
+          simp [pairRemainder,removeOccupation,pairedOccupation,hjk,hk]
+
+theorem pairedSector_pair_excitation (N K : ℕ)
+    (S T : Finset (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) (some j) (some j) none none =
+    if S = insert j T ∧ j ∉ T then
+      Real.sqrt 2 * Real.sqrt
+        (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))
+    else 0 := by
+  classical
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+  rw [if_congr (pairedSector_pair_excitation_condition N K S T j hN) rfl rfl]
+  split_ifs with h
+  · rcases h with ⟨rfl,hj⟩
+    simp [pairCount,removeOccupation,pairedOccupation]
+  · rfl
+
+/-- Reindex the pair contribution to the subsets which omit j. This is
+    the finite-N expression of equation (8), now derived from the actual
+    paired coefficient vector. -/
+theorem pairedCoeff_pair_excitation (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none =
+    ∑ T ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      (pairedAmplitude a (insert j T) * pairedAmplitude a T) *
+        (Real.sqrt 2 * Real.sqrt
+          (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))) := by
+  classical
+  rw [pairedCoeff_pair_expansion]
+  simp_rw [pairedSector_pair_excitation N K _ _ j hN]
+  rw [Finset.sum_comm]
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let f (T : Finset (Fin K)) :=
+    (pairedAmplitude a (insert j T) * pairedAmplitude a T) *
+      (Real.sqrt 2 * Real.sqrt
+        (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ)))
+  have hsum (T : Finset (Fin K)) :
+      (∑ S ∈ P, (pairedAmplitude a S * pairedAmplitude a T) *
+        (if S = insert j T ∧ j ∉ T then
+          Real.sqrt 2 * Real.sqrt
+            (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))
+        else 0)) = if j ∉ T then f T else 0 := by
+    by_cases hj : j ∈ T
+    · simp [hj]
+    · rw [if_pos hj, Finset.sum_eq_single (insert j T)]
+      · simp [hj,f]
+      · intro S _ hS
+        simp [hS]
+      · intro hmem
+        exact False.elim (hmem (Finset.mem_powerset.mpr (Finset.subset_univ _)))
+  change (∑ T ∈ P, ∑ S ∈ P, _) = _
+  simp_rw [hsum]
+  rw [← Finset.sum_filter]
+  congr 1
+  ext T
+  simp only [P,Finset.mem_filter,Finset.mem_powerset,Finset.subset_univ,true_and]
+  constructor
+  · intro h k hk
+    exact Finset.mem_erase.mpr ⟨fun he => h (he ▸ hk), Finset.mem_univ _⟩
+  · intro h hj
+    exact (Finset.mem_erase.mp (h hj)).1 rfl
+
+end PC000597
+
+#print axioms PC000597.pairRemainder_add
+#print axioms PC000597.pairedSector_parity_zero
+#print axioms PC000597.pairedCoeff_parity_zero
+#print axioms PC000597.pairedSector_pair_excitation_condition
+#print axioms PC000597.pairedSector_pair_excitation
+#print axioms PC000597.pairedCoeff_pair_excitation
