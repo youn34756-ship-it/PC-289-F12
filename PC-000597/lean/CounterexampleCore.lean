@@ -4112,16 +4112,25 @@ theorem headTensor_overlap {N : ℕ} {ι : Type*}
       (∫ y, v r y * w t y) * (∫ x, orbitalTensor u b x * orbitalTensor u d x) := by
   let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (N+1) => Position) 0
   have h : MeasurePreserving e := volume_preserving_piFinSuccAbove _ _
+  let F (z : Position × Configuration N) :=
+    (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2)
   calc
-    _ = ∫ z : Position × Configuration N,
-        (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2) := by
-      rw [← h.symm.integral_comp']
+    _ = ∫ x : Configuration (N+1), F (e x) := by
       apply integral_congr_ae
-      filter_upwards [] with z
-      simp only [headTensor,e,MeasurableEquiv.piFinSuccAbove_symm_apply,
-        Fin.insertNthEquiv,Fin.insertNth_zero,Fin.cons_zero,Fin.cons_succ]
+      filter_upwards [] with x
+      change headTensor u v r b x * headTensor u w t d x =
+        (v r (x 0) * w t (x 0)) *
+          (orbitalTensor u b (fun i => x i.succ) *
+            orbitalTensor u d (fun i => x i.succ))
+      unfold headTensor
       ring
-    _ = _ := integral_prod_mul _ _
+    _ = ∫ z : Position × Configuration N, F z := h.integral_comp' F
+    _ = _ := by
+      change (∫ z : Position × Configuration N,
+        (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2)
+          ∂(volume.prod volume)) = _
+      exact integral_prod_mul (fun y : Position => v r y * w t y)
+        (fun x : Configuration N => orbitalTensor u b x * orbitalTensor u d x)
 
 theorem headTensor_product_integrable {N : ℕ} {ι : Type*}
     (u v w : ι → Position → ℝ) (r t : ι) (b d : Fin N → ι)
@@ -4160,6 +4169,7 @@ theorem headState_eq_linearTensor {N : ℕ} {ι : Type*} [Fintype ι]
   change (∑ r : ι, ∑ b : Fin N → ι, f (Fin.cons r b)) = ∑ b, f b
   rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) f,
     Fintype.sum_prod_type]
+  rfl
 
 /-- Exact one-body reduced inner product, derived from the actual
     configuration-space integral, for any replacement orbitals. -/
@@ -4180,17 +4190,21 @@ theorem headState_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
   have he (x : Configuration (N+1)) :
       headState u v c x * headState u w d x =
         ∑ p : ι × (Fin N → ι), ∑ q : ι × (Fin N → ι), f p q x := by
-    unfold headState
-    simp_rw [Fintype.sum_prod_type,Finset.sum_mul_sum]
-    simp_rw [Finset.sum_mul,Finset.mul_sum]
+    have h₁ : headState u v c x =
+        ∑ p : ι × (Fin N → ι), c (Fin.cons p.1 p.2) *
+          headTensor u v p.1 p.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    have h₂ : headState u w d x =
+        ∑ q : ι × (Fin N → ι), d (Fin.cons q.1 q.2) *
+          headTensor u w q.1 q.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    rw [h₁,h₂,Finset.sum_mul_sum]
     apply Finset.sum_congr rfl
-    intro r _
+    intro p _
     apply Finset.sum_congr rfl
-    intro b _
-    apply Finset.sum_congr rfl
-    intro t _
-    apply Finset.sum_congr rfl
-    intro e _
+    intro q _
     dsimp [f]
     ring
   calc
