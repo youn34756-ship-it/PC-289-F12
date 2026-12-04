@@ -1703,3 +1703,142 @@ end PC000597
 #print axioms PC000597.occupationWeight_nonneg
 #print axioms PC000597.occupationMultiplicity_nonneg
 #print axioms PC000597.occupation_pair_normalized_transition
+
+namespace PC000597
+
+/-- Every natural occupation vector of total N has a genuine assignment. -/
+theorem occupation_assignment_exists {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (N : ℕ) (n : ι → ℕ) (hn : ∑ j, n j = N) :
+    ∃ a : Fin N → ι, (fun j => occupationCount a j) = n := by
+  classical
+  induction N generalizing n with
+  | zero =>
+    refine ⟨Fin.elim0, ?_⟩
+    have hzero : ∀ j : ι, n j = 0 := by
+      intro j
+      have hj : n j ≤ ∑ i, n i :=
+        Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
+      omega
+    funext j
+    simp [occupationCount, hzero j]
+  | succ N ih =>
+    have hp : ∃ r : ι, 0 < n r := by
+      by_contra! h
+      have hz : ∀ r : ι, n r = 0 := fun r => Nat.eq_zero_of_le_zero (h r)
+      simp [hz] at hn
+    obtain ⟨r,hr⟩ := hp
+    let m := removeOccupation n r
+    have hadd (j : ι) : m j + (if r = j then 1 else 0) = n j := by
+      dsimp [m,removeOccupation]
+      by_cases h : r = j
+      · subst j
+        simp only [if_true]
+        omega
+      · simp [h]
+    have hsum : ∑ j, m j = N := by
+      have h : (∑ j, m j) + (∑ j : ι, if r = j then (1 : ℕ) else 0) =
+          ∑ j, n j := by
+        rw [← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun j _ => hadd j
+      have hone : (∑ j : ι, if r = j then (1 : ℕ) else 0) = 1 := by
+        rw [Finset.sum_eq_single r]
+        · simp
+        · intro j _ hj
+          simp [Ne.symm hj]
+        · simp
+      rw [hone, hn] at h
+      omega
+    obtain ⟨a,ha⟩ := ih m hsum
+    refine ⟨Fin.cons r a, ?_⟩
+    funext j
+    rw [occupationCount_cons, congrFun ha j]
+    exact hadd j
+
+theorem occupationMultiplicity_pos_of_total {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∑ j, n j = N) :
+    0 < occupationMultiplicity (N := N) n := by
+  obtain ⟨a,ha⟩ := occupation_assignment_exists N n hn
+  exact occupationMultiplicity_pos n a ha
+
+/-- Paired trial state occupations: none is the condensate, some j the
+    excited mode j with either zero or two particles. -/
+def pairedOccupation (N K : ℕ) (S : Finset (Fin K)) : Option (Fin K) → ℕ
+  | none => N - 2 * S.card
+  | some j => if j ∈ S then 2 else 0
+
+theorem pairedOccupation_total (N K : ℕ) (S : Finset (Fin K))
+    (hN : 2*K ≤ N) : ∑ j, pairedOccupation N K S j = N := by
+  classical
+  have hcard : S.card ≤ K := by simpa using S.card_le_univ
+  rw [Fintype.sum_option]
+  change N - 2*S.card + (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) = N
+  have hsum : (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) = 2*S.card := by
+    have h : (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) =
+        ∑ j : Fin K, 2 * (if j ∈ S then (1 : ℕ) else 0) := by
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases hj : j ∈ S <;> simp [hj]
+    rw [h, ← Finset.mul_sum]
+    have hcount : (∑ j : Fin K, if j ∈ S then (1 : ℕ) else 0) = S.card := by
+      have hcountR := Finset.sum_boole (R := ℝ)
+        (fun j : Fin K => j ∈ S) Finset.univ
+      have hf : (Finset.univ.filter (fun j : Fin K => j ∈ S)) = S := by
+        ext j
+        simp
+      rw [hf] at hcountR
+      exact_mod_cast hcountR
+    rw [hcount]
+  rw [hsum]
+  omega
+
+theorem pairedOccupation_injective (N K : ℕ) :
+    Function.Injective (pairedOccupation N K) := by
+  intro S T h
+  ext j
+  have hj := congrFun h (some j)
+  change (if j ∈ S then 2 else 0 : ℕ) = (if j ∈ T then 2 else 0) at hj
+  by_cases hs : j ∈ S <;> by_cases ht : j ∈ T <;> simp_all
+
+theorem pairedOccupation_multiplicity_pos (N K : ℕ) (S : Finset (Fin K))
+    (hN : 2*K ≤ N) :
+    0 < occupationMultiplicity (N := N) (pairedOccupation N K S) :=
+  occupationMultiplicity_pos_of_total _ (pairedOccupation_total N K S hN)
+
+/-- Signed normalized subset amplitude from the published proof. -/
+def pairedAmplitude {K : ℕ} (a : ℝ) (S : Finset (Fin K)) : ℝ :=
+  (-a)^S.card / Real.sqrt ((1+a^2)^K)
+
+theorem pairedAmplitude_sq {K : ℕ} (a : ℝ) (S : Finset (Fin K)) :
+    (pairedAmplitude a S)^2 = (a^2)^S.card / (1+a^2)^K := by
+  unfold pairedAmplitude
+  rw [div_pow, Real.sq_sqrt (by positivity), ← pow_mul, Nat.mul_comm S.card 2, pow_mul]
+  congr 1
+  ring
+
+theorem pairedAmplitude_normalized (K : ℕ) (a : ℝ) :
+    ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset, (pairedAmplitude a S)^2 = 1 := by
+  simp_rw [pairedAmplitude_sq]
+  simpa using pair_probability_normalized (Finset.univ : Finset (Fin K)) a
+
+/-- The actual correlated wave function, using normalized occupation sectors. -/
+def pairedSpatialState (N K : ℕ) (u : Option (Fin K) → Position → ℝ)
+    (a : ℝ) (x : Configuration N) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    pairedAmplitude a S * occupationVector u (pairedOccupation N K S) x
+
+theorem pairedSpatialState_symmetric (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ)
+    (σ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    pairedSpatialState N K u a (x ∘ σ) = pairedSpatialState N K u a x := by
+  simp only [pairedSpatialState, occupationVector_symmetric]
+
+end PC000597
+
+#print axioms PC000597.occupation_assignment_exists
+#print axioms PC000597.occupationMultiplicity_pos_of_total
+#print axioms PC000597.pairedOccupation_total
+#print axioms PC000597.pairedOccupation_injective
+#print axioms PC000597.pairedOccupation_multiplicity_pos
+#print axioms PC000597.pairedAmplitude_sq
+#print axioms PC000597.pairedAmplitude_normalized
+#print axioms PC000597.pairedSpatialState_symmetric
