@@ -3390,7 +3390,8 @@ theorem pairedTwoBodyScaledSum_decomposition (N K : ℕ) (a : ℝ)
     pairedWeightedMatrix_sum_1100 N K a u W hW hN,
     pairedWeightedMatrix_sum_1101 N K a u W hN,
     pairedWeightedMatrix_sum_1110 N K a u W hN]
-  unfold pairedWeightedMatrix pairedExcitedOnlySum
+  unfold pairedExcitedOnlySum
+  unfold pairedWeightedMatrix
   rw [pairedPairScaled_diagonal N K a none none hN]
   ring
 
