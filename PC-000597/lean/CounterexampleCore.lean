@@ -3601,7 +3601,7 @@ theorem cast_mul_pred (n : ℕ) :
     (n : ℝ)*((n-1 : ℕ) : ℝ) = (n : ℝ)*((n : ℝ)-1) := by
   cases n with
   | zero => simp
-  | succ n => simp [Nat.cast_succ]; ring
+  | succ n => simp [Nat.cast_succ] <;> ring
 
 theorem pairedCondensateBackground_exact (N K : ℕ) (a : ℝ)
     (hN : 2*K ≤ N) :
@@ -3650,7 +3650,6 @@ theorem pairedCondensateBackground_exact (N K : ℕ) (a : ℝ)
     _ = _ := by
       simp_rw [mul_sub,Finset.sum_sub_distrib]
       rw [hsum]
-      rfl
 
 theorem pairedMixedBackground_exact (N K : ℕ) (a : ℝ) (j : Fin K)
     (hN : 2*K ≤ N) :
@@ -3701,7 +3700,6 @@ theorem pairedMixedBackground_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
   apply (tendsto_const_div_atTop_nhds_zero_nat C).congr'
   filter_upwards [eventually_ge_atTop (2*K)] with N hN
   rw [pairedMixedBackground_exact N K a j hN]
-  rfl
 
 /-- For a fixed pair of excited slots the remainder's condensate entry is
     untouched. Equality of two remainders is independent of total N once
@@ -3739,7 +3737,7 @@ theorem pairedSector_excited_const (N M K : ℕ) (S T : Finset (Fin K))
     (pairedOccupation_multiplicity_pos _ _ S hM)
     (pairedOccupation_multiplicity_pos _ _ T hM)]
   have h := excitedRemainder_eq_iff (N+2) (M+2) K S T j k l m hN hM
-  simp only [h,pairValid,pairCount,removeOccupation,pairedOccupation]
+  simp only [h,pairValid,pairCount,removeOccupation,pairedOccupation] <;> rfl
 
 theorem pairedPairScaled_excited_const (N M K : ℕ) (a : ℝ)
     (j k l m : Fin K) (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
@@ -3779,7 +3777,6 @@ theorem pairedExcitedOnlySum_tendsto (K : ℕ) (a : ℝ)
   have hsize : 2*K ≤ N+2 := by omega
   change C / ((N+2 : ℕ) : ℝ) = _
   rw [pairedExcitedOnlySum_const N (2*K) K a u W hsize (by omega)]
-  rfl
 
 end PC000597
 
