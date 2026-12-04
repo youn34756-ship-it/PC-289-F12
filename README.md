@@ -1,20 +1,26 @@
-# PC-289 state-and-dynamics counterexample
+# PC-000597 — A Lean-verified counterexample to spin-multiplicity-independent relativistic Coulomb stability
 
-Jing-Hong Han, College of Science, China Agricultural University
+**Public working proof — 2026-12-04.** AI-assisted mathematical investigation published by the repository owner. The unconditional negative resolution has passed independent Lean CI. Independent expert review and official acceptance remain pending.
 
-The [current counterexample](state-dynamics/README.md) addresses the state-and-dynamics conjecture registered for PC-289. The full negation compiled locally with Lean 4.35.0. The proof, compiler record, and instructions for rebuilding it from the official task package are in `state-dynamics/`. Official review is pending.
+## Result
 
-## Earlier F12 manuscript
+For every positive coupling alpha and every positive mixed-condition constant c, the proof constructs a finite nonmagnetic Coulomb system with q=N, equal positive nuclear charges Z=N/M, distinct nuclear positions, and a normalized smooth compactly supported antisymmetric wave function of strictly negative energy. The constraints alpha Z <= 2/pi and q alpha (pi alpha Z/2)^2 < c hold simultaneously. The formal theorem negates the supplied universal stability proposition.
 
-The PDF in `f12-manuscript/` is the author's designated working paper, version 1.0.1. Sections 3–6 give the state spaces, local dynamics and the reversible entangling gate. Section 7 derives a contradiction from four preparations, equality of their two diagonal mixtures, and perfect readout of the two bits. The argument requires a quantum representation of the probabilities of the two effects.
+- [Complete mathematical proof](PROOF.md)
+- [Audit and limitations](AUDIT.md)
+- [Lean verification record](LEAN_STATUS.md)
+- [Verified source and reproduction instructions](lean/README.md)
+- [Official problem PC-000597](https://openrsi.foundation/openrsi-physics/#commons/p/PC-000597)
+- [AIM problem 1039](https://github.com/MColbrook/AIM/blob/main/problems/1039-a-coupling-bound-independent-of-spin-multiplicity-for-relativistic-matter.md)
 
-The [Lean project](lean/README.md) formalizes the six claims of the main theorem together. The [theorem map](lean/docs/F12.md) links the manuscript's statements to their Lean declarations. The project includes independently checkable statements for the main theorem and the nonembedding obstruction.
+## Verification status
 
-Run the supplementary checks from the materials directory.
+The unconditional theorem `pc597_refutation : ¬ StabilityClaim` passed `lake build` and independent `#print axioms` at [verified commit 1c830cc7bb17](https://github.com/youn34756-ship-it/PC-289-F12/tree/1c830cc7bb173aecaaee298b634547a5bc6825a5/PC-000597/lean). [Successful CI run 47337993655](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47337993655) audited 502 declarations and printed 244 dependency checks. The final theorem uses only `propext`, `Classical.choice` and `Quot.sound`. See [LEAN_STATUS.md](LEAN_STATUS.md) for reproduction and scope. The supplied official checker targets the affirmative theorem rather than its negation; no official L3/L4 status or acceptance is claimed. The bounded novelty search does not establish absolute priority.
 
-```sh
-python -m pip install -r f12-manuscript/requirements.txt
-python f12-manuscript/f12_checks.py
-```
+The construction uses arbitrarily small positive real nuclear charges, expressly allowed by the original question; it does not assert instability for physical integer nuclear charges or fixed spin multiplicity.
 
-The symbolic output is in [sympy_output.txt](sympy_output.txt). The registered [PC-289](https://openrsi.foundation/openrsi-physics/#commons/p/PC-289) checker asks for a proof that a state-and-dynamics embedding exists. This paper rules out an embedding that also represents every effect. Running the registered checker on the manuscript materials reports a missing affirmative solution and awards no score. Its complete local output is in [check_output.txt](check_output.txt). The [earlier preprint](https://doi.org/10.5281/zenodo.24749553) is v1.0.0. The original problem is [IQOQI Vienna Problem 42](https://oqp.iqoqi.oeaw.ac.at/reversible-dynamics-on-composite-systems/).
+## Standalone submission
+
+This dedicated submission branch uses the official root layout: `submission/Solution.lean`, `check_output.txt`, `log.md`, and `README.md`.
+
+The standalone file passed [independent CI run 47339156395](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47339156395). Reproduce from the branch root with `cd lean && lake build Solution && lake env lean ../submission/Solution.lean` using the pinned toolchain and Mathlib. The full CI transcript is in `check_output.txt`. The registered positive theorem and the proven negative theorem have different truth values; this is a negative solution submitted for review, not an official comparator pass.

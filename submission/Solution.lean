@@ -1,2288 +1,6229 @@
-import Mathlib.Algebra.Star.UnitaryStarAlgAut
-import Mathlib.Analysis.CStarAlgebra.Unitary.Connected
-import Mathlib.Analysis.Complex.Circle
-import Mathlib.Analysis.Convex.Caratheodory
-import Mathlib.Analysis.Convex.Combination
-import Mathlib.Analysis.Convex.Extreme
-import Mathlib.Analysis.Convex.Hull
-import Mathlib.Analysis.Convex.KreinMilman
-import Mathlib.Analysis.Convex.StdSimplex
-import Mathlib.Analysis.Convex.Strict.Extreme
-import Mathlib.Analysis.Matrix.Order
-import Mathlib.Analysis.Normed.Module.Connected
-import Mathlib.Analysis.Normed.Module.FiniteDimension
-import Mathlib.Analysis.SpecialFunctions.Complex.Circle
-import Mathlib.LinearAlgebra.AffineSpace.FiniteDimensional
-import Mathlib.LinearAlgebra.Complex.FiniteDimensional
-import Mathlib.LinearAlgebra.Contraction
-import Mathlib.LinearAlgebra.Dimension.Constructions
-import Mathlib.LinearAlgebra.Dual.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Kronecker
-import Mathlib.LinearAlgebra.TensorProduct.Associator
-import Mathlib.Tactic
-import Mathlib.Topology.Algebra.Star.Unitary
-import Mathlib.Topology.Maps.Proper.Basic
+import Mathlib
 
-/- PC289.PublicModel -/
-section
-/- A coordinate interface for the explicit two-qubit witness.
-   The separate package-based build checks the witness against the registered types. -/
+-- Definitions transcribed verbatim from the official PC-000597 Challenge.lean.
+-- The affirmative theorem with its placeholder proof is deliberately omitted.
+open MeasureTheory
+open scoped BigOperators ContDiff ENNReal
+
 noncomputable section
-namespace PC000289
-open Matrix Set
-open scoped Kronecker ComplexOrder
 
-abbrev Vec (i : Type) := i → ℝ
-abbrev Reversible (i : Type) := Vec i ≃ₗ[ℝ] Vec i
+namespace PC000597
 
-structure NormalizedBody (V : Type) [AddCommGroup V] [Module ℝ V] [TopologicalSpace V] where
-  states : Set V
-  unitEffect : Module.Dual ℝ V
-  compact : IsCompact states
-  nonempty : Set.Nonempty states
-  spans : (affineSpan ℝ states).carrier = unitEffect ⁻¹' {1}
-  convex : Convex ℝ states
+abbrev Position := EuclideanSpace ℝ (Fin 3)
+abbrev Configuration (N : ℕ) := Fin N → Position
+abbrev SpinConfiguration (N q : ℕ) := Fin N → Fin q
+abbrev WaveFunction (N q : ℕ) := Configuration N → SpinConfiguration N q → ℂ
 
-structure StateSpace (i : Type) extends NormalizedBody (Vec i) where
-  reversibles : Subgroup (Reversible i)
-  preserves : ∀ g ∈ reversibles, g '' states = states
+abbrev TestWaveFunction (N q : ℕ) :=
+  {v : WaveFunction N q // ContDiff ℝ ∞ v ∧ HasCompactSupport v}
 
-variable {i j : Type}
-def matrixOf [DecidableEq i] (u : Reversible i) : Matrix i i ℝ :=
-  fun row col => u (Pi.single col 1) row
-def HasCompactReversibles [DecidableEq i] (S : StateSpace i) :=
-  IsCompact ((matrixOf (i := i)) '' (↑S.reversibles : Set (Reversible i)))
-def PureStateTransitive (S : StateSpace i) :=
-  ∀ p ∈ S.states.extremePoints ℝ, ∀ q ∈ S.states.extremePoints ℝ,
-    ∃ iso ∈ S.reversibles, iso p = q
-def productState (x : Vec i) (y : Vec j) : Vec (i × j) := fun ij => x ij.1 * y ij.2
-def IsLocalEffect (S : StateSpace i) (e : Module.Dual ℝ (Vec i)) :=
-  ∀ v ∈ S.states, e v ∈ Set.Icc 0 1
+def spinDensity {N q : ℕ} (ψ : WaveFunction N q) (x : Configuration N) : ℝ :=
+  ∑ s : SpinConfiguration N q, ‖ψ x s‖ ^ 2
 
-variable [Fintype i] [Fintype j] [DecidableEq i] [DecidableEq j]
-def productEffect (l : Module.Dual ℝ (Vec i)) (r : Module.Dual ℝ (Vec j))
-    (weights : Vec (i × j)) :=
-  ∑ ij, (l (Pi.single ij.1 1) * r (Pi.single ij.2 1)) * weights ij
-def productAction (u : Reversible i) (v : Reversible j) :=
-  (matrixOf u ⊗ₖ matrixOf v).mulVec
+def squaredL2Norm {N q : ℕ} (ψ : WaveFunction N q) : ℝ≥0∞ :=
+  ∫⁻ x, ENNReal.ofReal (spinDensity ψ x)
 
-structure Composite (L : StateSpace i) (R : StateSpace j) where
-  joint : StateSpace (i × j)
-  product_states : ∀ x ∈ L.states, ∀ y ∈ R.states, productState x y ∈ joint.states
-  product_reversibles : ∀ u ∈ L.reversibles, ∀ v ∈ R.reversibles,
-    ∃ w ∈ joint.reversibles, ∀ z, w z = productAction u v z
-  unit_agrees : ∀ w, joint.unitEffect w = productEffect L.unitEffect R.unitEffect w
-  product_effects : ∀ l r, IsLocalEffect L l → IsLocalEffect R r →
-    ∀ z ∈ joint.states, productEffect l r z ∈ Set.Icc 0 1
+def antisymmetric {N q : ℕ} (ψ : WaveFunction N q) : Prop :=
+  ∀ σ : Equiv.Perm (Fin N), ∀ᵐ x ∂(volume : Measure (Configuration N)),
+    ∀ s : SpinConfiguration N q,
+      ψ (x ∘ σ) (s ∘ σ) = (↑(σ.sign : ℤ) : ℂ) * ψ x s
 
-variable {L : StateSpace i} {R : StateSpace j}
-def CreatesCorrelations (J : Composite L R) :=
-  ∃ w ∈ J.joint.reversibles, ∃ x ∈ L.states, ∃ y ∈ R.states,
-    ∀ s ∈ L.states, ∀ t ∈ R.states, w (productState x y) ≠ productState s t
+def coulombPotential {N M : ℕ} (R : Fin M → Position) (Z : Fin M → ℝ)
+    (x : Configuration N) : ℝ :=
+  (∑ i : Fin N, ∑ j : Fin N, if i < j then ‖x i - x j‖⁻¹ else 0)
+  - (∑ i : Fin N, ∑ a : Fin M, Z a / ‖x i - R a‖)
+  + (∑ a : Fin M, ∑ b : Fin M, if a < b then Z a * Z b / ‖R a - R b‖ else 0)
 
-structure QuantumEmbedding (S : StateSpace i) (h : Type) [Fintype h] [DecidableEq h] where
-  map : Vec i →ₗ[ℝ] Matrix h h ℂ
-  density : ∀ x ∈ S.states, (map x).PosSemidef ∧ (map x).trace = 1
-  intertwines : ∀ w ∈ S.reversibles, ∃ U ∈ unitary (Matrix h h ℂ),
-    ∀ x ∈ S.states, map (w x) = U * map x * Uᴴ
-  injective : Function.Injective map
+def coulombIntegrand {N M q : ℕ} (R : Fin M → Position) (Z : Fin M → ℝ)
+    (ψ : WaveFunction N q) (x : Configuration N) : ℝ :=
+  coulombPotential R Z x * spinDensity ψ x
 
-def EmbedsIntoQuantum (J : Composite L R) :=
-  ∃ n m : ℕ, ∃ a : QuantumEmbedding L (Fin (n+1)),
-    ∃ b : QuantumEmbedding R (Fin (m+1)),
-    ∃ c : QuantumEmbedding J.joint (Fin (n+1) × Fin (m+1)),
-      ∀ x ∈ L.states, ∀ y ∈ R.states, c.map (productState x y) = a.map x ⊗ₖ b.map y
+def locallySquareIntegrable (A : Position → Position) : Prop :=
+  AEStronglyMeasurable A volume ∧ LocallyIntegrable (fun x ↦ ‖A x‖ ^ 2) volume
 
-end PC000289
-end
-end
+def covariantDerivative {N q : ℕ} (A : Position → Position) (i : Fin N) (j : Fin 3)
+    (v : TestWaveFunction N q) (x : Configuration N) (s : SpinConfiguration N q) : ℂ :=
+  -Complex.I * fderiv ℝ v.1 x (Pi.single i (EuclideanSpace.single j 1)) s
+    + (↑(A (x i) j) : ℂ) * v.1 x s
 
-/- F12.Obstruction -/
-section
-namespace F12
+/-- The core form of the magnetic Laplacian acting on electron i. -/
+def magneticLaplacianForm {N q : ℕ} (A : Position → Position) (i : Fin N)
+    (v : TestWaveFunction N q) : ℝ≥0∞ :=
+  ∑ j : Fin 3, squaredL2Norm (covariantDerivative A i j v)
 
-open scoped MatrixOrder ComplexOrder Matrix.Norms.L2Operator
-open Matrix
+/-- The square-root form from the variational expression for the shifted resolvent. -/
+def magneticKineticEnergy {N q : ℕ} (A : Position → Position) (i : Fin N)
+    (ψ : WaveFunction N q) : ℝ≥0∞ :=
+  ENNReal.ofReal (2 / Real.pi) *
+    (∫⁻ t in Set.Ioi (0 : ℝ),
+      ⨅ v : TestWaveFunction N q,
+        squaredL2Norm (ψ - v.1) + (ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i v)
 
-abbrev Mat (n : Type*) := Matrix n n ℂ
+end PC000597
 
-def StatesToQuantum {V : Type*} [AddCommGroup V] [Module ℝ V]
-    (states : Set V) : Prop :=
-  ∃ (d : ℕ) (φ : V →ₗ[ℝ] Mat (Fin d)),
-    (∀ w ∈ states, (φ w).PosSemidef ∧ (φ w).trace = 1) ∧
-    ∀ e : V →ₗ[ℝ] ℝ, (∀ w ∈ states, e w ∈ Set.Icc 0 1) →
-      ∃ E : Mat (Fin d), E.PosSemidef ∧ (1 - E).PosSemidef ∧
-        ∀ w ∈ states, (E * φ w).trace = (e w : ℂ)
+open PC000597 in
+/-- Exact proposition of the official affirmative theorem; no proof is asserted. -/
+def StabilityClaim : Prop :=
+    ∃ c₀ c₁ : ℝ, 0 < c₀ ∧ 0 < c₁ ∧
+      ∀ (N M q : ℕ), 0 < N → 0 < M → 0 < q →
+      ∀ (α : ℝ) (R : Fin M → Position) (Z : Fin M → ℝ) (A : Position → Position),
+        0 < α → α < c₀ → Function.Injective R → locallySquareIntegrable A →
+        (∀ a, 0 < Z a ∧ α * Z a ≤ 2 / Real.pi ∧
+          (q : ℝ) * α * (Real.pi / 2 * α * Z a) ^ 2 < c₁) →
+        ∀ ψ : WaveFunction N q,
+          MemLp ψ 2 volume → antisymmetric ψ →
+          (∀ i, magneticKineticEnergy A i ψ < ⊤) →
+          Integrable (coulombIntegrand R Z ψ) volume →
+          0 ≤ (∑ i : Fin N, (magneticKineticEnergy A i ψ).toReal)
+            + α * (∫ x, coulombIntegrand R Z ψ x)
 
-/-- Vanishing Born probability annihilates the density operator on the left. -/
-theorem mul_zero_of_trace_zero {n : Type*} [Fintype n] [DecidableEq n]
-    {X D : Mat n} (hx : X.PosSemidef) (hd : D.PosSemidef)
-    (h : (X * D).trace = 0) : X * D = 0 := by
-  obtain ⟨a, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hx.nonneg
-  obtain ⟨b, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hd.nonneg
-  have hab : a * bᴴ = 0 := by
-    apply Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp
-    simp only [Matrix.conjTranspose_mul, Matrix.conjTranspose_conjTranspose]
+/- Standalone negative submission assembled from the verified proof commit 1c830cc7bb173aecaaee298b634547a5bc6825a5. The official affirmative proposition is StabilityClaim; pc597_refutation proves its negation. -/
+
+open MeasureTheory Filter
+open scoped Topology
+open scoped BigOperators ContDiff ENNReal
+
+noncomputable section
+
+namespace PC000597
+
+def equalCharges (N M : ℕ) : Fin M → ℝ :=
+  fun _ => (N : ℝ) / (M : ℝ)
+
+/-- Choose a finite nuclear count satisfying both charge restrictions. -/
+theorem equal_charge_bounds (N q : ℕ) (hN : 0 < N)
+    (α c : ℝ) (hα : 0 < α) (hc : 0 < c) :
+    ∃ M : ℕ, 0 < M ∧
+      ∀ a : Fin M, 0 < equalCharges N M a ∧
+        α * equalCharges N M a ≤ 2 / Real.pi ∧
+        (q : ℝ) * α * (Real.pi / 2 * α * equalCharges N M a)^2 < c := by
+  let t : ℝ := Real.pi / 2 * α * (N : ℝ)
+  let B : ℝ := (q : ℝ) * α * t^2
+  obtain ⟨M, hM⟩ := exists_nat_gt (max 1 (max t (B / c)))
+  have hM1 : (1 : ℝ) < (M : ℝ) :=
+    lt_of_le_of_lt (le_max_left _ _) hM
+  have hMinner : max t (B / c) < (M : ℝ) :=
+    lt_of_le_of_lt (le_max_right _ _) hM
+  have ht : t < (M : ℝ) :=
+    lt_of_le_of_lt (le_max_left _ _) hMinner
+  have hMB : B / c < (M : ℝ) :=
+    lt_of_le_of_lt (le_max_right _ _) hMinner
+  have hMp : (0 : ℝ) < (M : ℝ) := by linarith
+  have hNp : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
+  have hMnat : 0 < M := by exact_mod_cast hMp
+  have hM2 : (M : ℝ) ≤ (M : ℝ)^2 := by
+    nlinarith [mul_nonneg (sub_nonneg.mpr hM1.le) hMp.le]
+  have hBlt : B < c * (M : ℝ) := by
+    have h := (div_lt_iff₀ hc).mp hMB
+    simpa [mul_comm] using h
+  have hB2 : B < c * (M : ℝ)^2 :=
+    lt_of_lt_of_le hBlt (mul_le_mul_of_nonneg_left hM2 hc.le)
+  refine ⟨M, hMnat, ?_⟩
+  intro a
+  change 0 < (N : ℝ) / (M : ℝ) ∧
+    α * ((N : ℝ) / (M : ℝ)) ≤ 2 / Real.pi ∧
+    (q : ℝ) * α * (Real.pi / 2 * α * ((N : ℝ) / (M : ℝ)))^2 < c
+  refine ⟨div_pos hNp hMp, ?_, ?_⟩
+  · apply (le_div_iff₀ Real.pi_pos).2
     calc
-      _ = (b * (aᴴ * (a * bᴴ))).trace := by rw [Matrix.mul_assoc]
-      _ = ((aᴴ * (a * bᴴ)) * b).trace := Matrix.trace_mul_comm _ _
-      _ = ((aᴴ * a) * (bᴴ * b)).trace := by simp only [Matrix.mul_assoc]
-      _ = 0 := h
-  simp only [Matrix.star_eq_conjTranspose]
-  calc
-    _ = aᴴ * (a * bᴴ) * b := by simp only [Matrix.mul_assoc]
-    _ = 0 := by rw [hab]; simp
+      α * ((N : ℝ) / (M : ℝ)) * Real.pi = (2 * t) / (M : ℝ) := by
+        dsimp [t]
+        ring
+      _ ≤ 2 := (div_le_iff₀ hMp).2 (by linarith)
+  · have he :
+        (q : ℝ) * α * (Real.pi / 2 * α * ((N : ℝ) / (M : ℝ)))^2 =
+          B / (M : ℝ)^2 := by
+        dsimp [B, t]
+        field_simp [ne_of_gt hMp] <;> ring
+    rw [he]
+    apply (div_lt_iff₀ (pow_pos hMp 2)).2
+    simpa [mul_comm] using hB2
 
-theorem mul_eq_self_of_trace_one {n : Type*} [Fintype n] [DecidableEq n] {X D : Mat n}
-    (hx : (1-X).PosSemidef) (hd : D.PosSemidef) (ht : D.trace = 1)
-    (h : (X*D).trace = 1) : X*D = D := by
-  have hz : ((1-X)*D).trace = 0 := by rw [sub_mul,one_mul,Matrix.trace_sub,ht,h,sub_self]
-  have eq := mul_zero_of_trace_zero hx hd hz
-  rw [sub_mul,one_mul,sub_eq_zero] at eq
-  exact eq.symm
-
-/-- The zero product of two positive densities expresses orthogonality of their ranges. -/
-theorem deterministic_orthogonal {n : Type*} [Fintype n] [DecidableEq n] {X D E : Mat n}
-    (hx : X.PosSemidef) (hi : (1-X).PosSemidef) (hd : D.PosSemidef) (he : E.PosSemidef)
-    (ht : E.trace = 1) (h0 : (X*D).trace = 0) (h1 : (X*E).trace = 1) : D*E = 0 := by
-  have hz := congrArg Matrix.conjTranspose (mul_zero_of_trace_zero hx hd h0)
-  rw [Matrix.conjTranspose_mul, hd.isHermitian.eq, hx.isHermitian.eq, Matrix.conjTranspose_zero] at hz
-  calc
-    D*E = D*(X*E) := by rw [mul_eq_self_of_trace_one hi he ht h1]
-    _ = 0 := by rw [← Matrix.mul_assoc,hz,zero_mul]
-
-theorem square_obstruction {V : Type*} [AddCommGroup V] [Module ℝ V]
-    {S : Set V} {a b c d : V} (ha : a ∈ S) (hb : b ∈ S) (hc : c ∈ S) (hd : d ∈ S)
-    (hs : a + d = b + c) (x y : V →ₗ[ℝ] ℝ)
-    (hx : ∀ w ∈ S, x w ∈ Set.Icc 0 1) (hy : ∀ w ∈ S, y w ∈ Set.Icc 0 1)
-    (xa : x a = 0) (xb : x b = 0) (xc : x c = 1) (xd : x d = 1)
-    (yc : y c = 0) (yd : y d = 1) : ¬ StatesToQuantum S := by
-  rintro ⟨n, φ, hφ, he⟩
-  obtain ⟨X, hX, hI, readX⟩ := he x hx
-  obtain ⟨Y, _, _, readY⟩ := he y hy
-  have kill (w) (hw : w ∈ S) (hz : x w = 0) : X * φ w = 0 :=
-    mul_zero_of_trace_zero hX (hφ w hw).1 (by rw [readX w hw, hz]; simp)
-  have fix (w) (hw : w ∈ S) (ho : x w = 1) : X * φ w = φ w :=
-    mul_eq_self_of_trace_one hI (hφ w hw).1 (hφ w hw).2 (by rw [readX w hw, ho]; simp)
-  have equality := congrArg (fun w => X * φ w) hs
-  simp only [map_add, mul_add, kill a ha xa, kill b hb xb, fix c hc xc, fix d hd xd,
-    zero_add] at equality
-  have read := readY d hd
-  rw [equality, readY c hc, yc, yd] at read
-  norm_num at read
-
-end F12
-end
-
-/- F12.Model -/
-section
-noncomputable section
-namespace F12
-
-open scoped TensorProduct ComplexOrder
-open Matrix
-
-abbrev K := ℝ × ℂ × ℂ
-def disks : Set K := {k | k.1 = 1 ∧ ‖k.2.1‖ ≤ 1 ∧ ‖k.2.2‖ ≤ 1}
-
-abbrev Herm (ι : Type*) := selfAdjoint.submodule ℝ (Mat ι)
-def density (ι : Type*) [Fintype ι] : Set (Herm ι) :=
-  {D | (D.val).PosSemidef ∧ D.val.trace = 1}
-
-def minStates {V W : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    (S : Set V) (T : Set W) : Set (V ⊗[ℝ] W) :=
-  convexHull ℝ {p | ∃ x ∈ S, ∃ y ∈ T, p = x ⊗ₜ[ℝ] y}
-
-abbrev Bit := Fin 2
-abbrev PairBit := Bit × Bit
-abbrev A := K ⊗[ℝ] Herm Bit
-abbrev B := Herm Bit
-abbrev AB := K ⊗[ℝ] Herm PairBit
-def statesA : Set A := minStates disks (density Bit)
-def statesB : Set B := density Bit
-def statesAB : Set AB := minStates disks (density PairBit)
-
-theorem product_mem {V W : Type*} [AddCommGroup V] [Module ℝ V]
-    [AddCommGroup W] [Module ℝ W] {S : Set V} {T : Set W} {x : V} {y : W}
-    (hx : x ∈ S) (hy : y ∈ T) : x ⊗ₜ[ℝ] y ∈ minStates S T :=
-  subset_convexHull ℝ _ ⟨x, hx, y, hy, rfl⟩
-
-def coordEffect (first : Bool) : K →ₗ[ℝ] ℝ where
-  toFun k := (k.1 + (if first then k.2.1 else k.2.2).re) / 2
-  map_add' x y := by cases first <;> simp <;> ring
-  map_smul' r x := by cases first <;> simp <;> ring
-
-theorem coordEffect_valid (b : Bool) (k : K) (hk : k ∈ disks) :
-    coordEffect b k ∈ Set.Icc 0 1 := by
-  obtain ⟨ht, h₁, h₂⟩ := hk
-  have valid (z : ℂ) (hz : ‖z‖ ≤ 1) : (1 + z.re) / 2 ∈ Set.Icc (0 : ℝ) 1 := by
-    have hh := abs_le.mp (le_trans (Complex.abs_re_le_norm z) hz)
-    constructor <;> linarith
-  cases b
-  · simpa [coordEffect, ht] using valid _ h₂
-  · simpa [coordEffect, ht] using valid _ h₁
-
-def tensorEffect {V W : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    (e : V →ₗ[ℝ] ℝ) (f : W →ₗ[ℝ] ℝ) : V ⊗[ℝ] W →ₗ[ℝ] ℝ :=
-  (TensorProduct.lid ℝ ℝ).toLinearMap.comp (TensorProduct.map e f)
-
-@[simp] theorem tensorEffect_apply {V W : Type*} [AddCommGroup V] [Module ℝ V]
-    [AddCommGroup W] [Module ℝ W] (e : V →ₗ[ℝ] ℝ) (f : W →ₗ[ℝ] ℝ) (v : V) (w : W) :
-    tensorEffect e f (v ⊗ₜ[ℝ] w) = e v * f w := by simp [tensorEffect]
-
-def traceForm (ι : Type*) [Fintype ι] : Herm ι →ₗ[ℝ] ℝ :=
-  Complex.reLm.comp ((Matrix.traceLinearMap ι ℝ ℂ).comp (selfAdjoint.submodule ℝ (Mat ι)).subtype)
-
-theorem lift_valid (ι : Type*) [Fintype ι] (b : Bool) :
-    ∀ w ∈ minStates disks (density ι), tensorEffect (coordEffect b) (traceForm ι) w ∈ Set.Icc 0 1 := by
-  apply convexHull_min _ ((convex_Icc 0 1).linear_preimage _)
-  rintro _ ⟨k, hk, D, hD, rfl⟩
-  change tensorEffect (coordEffect b) (traceForm ι) (k ⊗ₜ[ℝ] D) ∈ Set.Icc 0 1
-  rw [tensorEffect_apply]
-  have ht : traceForm ι D = 1 := by change D.val.trace.re = 1; rw [hD.2]; rfl
-  simpa [ht] using coordEffect_valid b k hk
-
-def corner (a b : Bool) : K := (1, if a then 1 else -1, if b then 1 else -1)
-
-theorem corner_mem (a b : Bool) : corner a b ∈ disks := by
-  cases a <;> cases b <;> simp [corner, disks]
-
-theorem composite_obstruction {ι : Type*} [Fintype ι] {D : Herm ι} (hD : D ∈ density ι) :
-    ¬ StatesToQuantum (minStates disks (density ι)) := by
-  let w (a b : Bool) := corner a b ⊗ₜ[ℝ] D
-  have mem (a b : Bool) : w a b ∈ minStates disks (density ι) := product_mem (corner_mem ..) hD
-  have square : corner false false + corner true true = corner false true + corner true false := by
-    ext <;> norm_num [corner]
-  have sqTensor := congrArg (fun k : K => k ⊗ₜ[ℝ] D) square
-  simp only [TensorProduct.add_tmul] at sqTensor
-  have ht : traceForm ι D = 1 := by change D.val.trace.re = 1; rw [hD.2]; rfl
-  apply square_obstruction (mem false false) (mem false true) (mem true false) (mem true true)
-    sqTensor _ _ (lift_valid ι true) (lift_valid ι false) <;>
-    norm_num [w, ht, coordEffect, corner]
-
-def basisState {ι : Type*} [Fintype ι] [DecidableEq ι] (i : ι) : Herm ι :=
-  ⟨Matrix.diagonal (Pi.single i 1), by
-    change (Matrix.diagonal (Pi.single i (1 : ℂ))).IsHermitian
-    apply Matrix.isHermitian_diagonal_of_self_adjoint
-    funext j
-    by_cases h : j = i <;> simp [Pi.single_apply, h]⟩
-
-theorem basisState_mem {ι : Type*} [Fintype ι] [DecidableEq ι] (i : ι) :
-    basisState i ∈ density ι := by
+theorem zero_vector_potential :
+    locallySquareIntegrable (0 : Position → Position) := by
   constructor
-  · apply Matrix.PosSemidef.diagonal
-    intro j
-    by_cases h : j = i <;> simp [Pi.single_apply, h]
-  · simp [basisState, Matrix.trace_diagonal, Pi.single_apply]
-
-theorem no_quantum_embedding : ¬ StatesToQuantum statesAB :=
-  composite_obstruction (basisState_mem ((0, 0) : PairBit))
-
-end F12
-end
-end
-
-/- F12.Geometry -/
-section
-noncomputable section
-namespace F12
-open Set Metric
-
-/-- The normalized base of a nontrivial cone direct sum is the convex hull
-of its two nonempty sections in complementary linear subspaces. -/
-def BaseSplits {V : Type*} [AddCommGroup V] [Module ℝ V] (S : Set V) : Prop :=
-  ∃ P Q : Submodule ℝ V, IsCompl P Q ∧ (S ∩ P).Nonempty ∧ (S ∩ Q).Nonempty ∧
-    S = convexHull ℝ ((S ∩ P) ∪ (S ∩ Q))
-
-theorem irreducible_of_connected_extreme {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
-    [FiniteDimensional ℝ V] {S : Set V} (hc : IsCompact S) (hv : Convex ℝ S) (hz : 0 ∉ S)
-    (he : IsPreconnected (S.extremePoints ℝ)) : ¬ BaseSplits S := by
-  rintro ⟨P, Q, hpq, ⟨x, hx, hxp⟩, ⟨y, hy, hyq⟩, hs⟩
-  have cover : S.extremePoints ℝ ⊆ (P : Set V) ∪ Q := by
-    intro z h
-    rw [hs] at h
-    exact (extremePoints_convexHull_subset h).elim (fun t => Or.inl t.2) (fun t => Or.inr t.2)
-  have lift (L : Submodule ℝ V) (h : S.extremePoints ℝ ⊆ L) : S ⊆ L := by
-    rw [← closure_convexHull_extremePoints hc hv]
-    exact closure_minimal (convexHull_min h L.convex) L.closed_of_finiteDimensional
-  have overlap {z : V} (h : z ∈ S) (hp : z ∈ P) (hq : z ∈ Q) : False := by
-    have hzero : z ∈ (⊥ : Submodule ℝ V) := hpq.inf_eq_bot ▸ (show z ∈ P ⊓ Q from ⟨hp,hq⟩)
-    exact hz ((show z = 0 from hzero) ▸ h)
-  have meets (L M : Submodule ℝ V) (hcover : S.extremePoints ℝ ⊆ (L : Set V) ∪ M)
-      (outside : ¬ S ⊆ M) : (S.extremePoints ℝ ∩ L).Nonempty := by
-    by_contra hn
-    apply outside
-    apply lift
-    intro z hez
-    exact (hcover hez).resolve_left (fun hzL => hn ⟨z,hez,hzL⟩)
-  have p := meets P Q cover (fun h => overlap hx hxp (h hx))
-  have q := meets Q P (by simpa [Set.union_comm] using cover) (fun h => overlap hy (h hy) hyq)
-  obtain ⟨z, hez, hp, hq⟩ := isPreconnected_closed_iff.mp he P Q P.closed_of_finiteDimensional
-    Q.closed_of_finiteDimensional cover p q
-  exact overlap hez.1 hp hq
-
-theorem disks_eq : disks = {(1 : ℝ)} ×ˢ
-    (closedBall (0 : ℂ) 1 ×ˢ closedBall (0 : ℂ) 1) := by
-  ext k
-  simp [disks, Metric.mem_closedBall, dist_zero_right]
-
-theorem disks_compact : IsCompact disks := by
-  rw [disks_eq]
-  exact isCompact_singleton.prod ((isCompact_closedBall _ _).prod (isCompact_closedBall _ _))
-
-theorem disks_convex : Convex ℝ disks := by
-  rw [disks_eq]
-  exact Convex.prod (convex_singleton _) ((convex_closedBall _ _).prod (convex_closedBall _ _))
-
-theorem disks_extreme : disks.extremePoints ℝ = {(1 : ℝ)} ×ˢ
-    (sphere (0 : ℂ) 1 ×ˢ sphere (0 : ℂ) 1) := by
-  rw [disks_eq, extremePoints_prod, extremePoints_prod, extremePoints_singleton,
-    StrictConvexSpace.extremePoints_closedBall_eq_sphere]
-
-theorem disks_extreme_connected : IsConnected (disks.extremePoints ℝ) := by
-  rw [disks_extreme]
-  have hc : IsConnected (sphere (0 : ℂ) 1) :=
-    isConnected_sphere (Complex.rank_real_complex ▸ Nat.one_lt_ofNat) _ zero_le_one
-  exact isConnected_singleton.prod (hc.prod hc)
-
-theorem disks_irreducible : ¬ BaseSplits disks :=
-  irreducible_of_connected_extreme disks_compact disks_convex (by simp [disks])
-    disks_extreme_connected.isPreconnected
-
-end F12
-end
-end
-
-/- F12.Cones -/
-section
-noncomputable section
-namespace F12
-open Set
-
-section
-variable {V : Type*} [AddCommGroup V] [Module ℝ V]
-
-def radial (S : Set V) : Set V := {z | ∃ r : ℝ, 0 ≤ r ∧ ∃ x ∈ S, z = r • x}
-
-def ConeSplits (C : Set V) : Prop :=
-  ∃ P Q : Submodule ℝ V, IsCompl P Q ∧
-    (∃ x ∈ C, x ∈ P ∧ x ≠ 0) ∧ (∃ y ∈ C, y ∈ Q ∧ y ≠ 0) ∧
-    ∀ z ∈ C, ∃ x ∈ C, x ∈ P ∧ ∃ y ∈ C, y ∈ Q ∧ x+y = z
-
-theorem subset_radial {S : Set V} : S ⊆ radial S :=
-  fun x hx => ⟨1,zero_le_one,x,hx,(one_smul ℝ x).symm⟩
-
-variable {S : Set V} (u : V →ₗ[ℝ] ℝ) (hu : ∀ x ∈ S, u x = 1)
-include hu
-
-theorem radial_base : {x ∈ radial S | u x = 1} = S := by
-  ext x
-  constructor
-  · rintro ⟨⟨r,_,v,hv,rfl⟩,h⟩
-    have hr : r = 1 := by simpa [hu v hv] using h
-    simpa [hr] using hv
-  · intro hx
-    exact ⟨subset_radial hx,hu _ hx⟩
-
-theorem cone_split_implies_base_split (cv : Convex ℝ S) (h : ConeSplits (radial S)) :
-    BaseSplits S := by
-  obtain ⟨P,Q,hpq,hp,hq,split⟩ := h
-  have nonempty (L : Submodule ℝ V) (hL : ∃ x ∈ radial S, x ∈ L ∧ x ≠ 0) : (S ∩ L).Nonempty := by
-    obtain ⟨_,⟨r,_,x,hx,rfl⟩,hr,hn⟩ := hL
-    exact ⟨x,hx,(L.smul_mem_iff (fun h => hn (by simp [h]))).mp hr⟩
-  refine ⟨P,Q,hpq,nonempty P hp,nonempty Q hq,Subset.antisymm ?_
-    (convexHull_min (union_subset inter_subset_left inter_subset_left) cv)⟩
-  intro z hz
-  obtain ⟨_,⟨r,hr,x,hx,rfl⟩,hxp,_,⟨s,hs,y,hy,rfl⟩,hyq,eq⟩ := split z (subset_radial hz)
-  have h1 : r + s = 1 := by simpa [hu _ hx, hu _ hy, hu _ hz] using congrArg u eq
-  by_cases zr : r = 0
-  · have zs : s = 1 := by linarith
-    simpa [← eq,zr,zs] using (subset_convexHull ℝ ((S ∩ P) ∪ (S ∩ Q))
-      (Or.inr ⟨hy, by simpa [zs] using hyq⟩) : y ∈ _)
-  by_cases zs : s = 0
-  · have zr' : r = 1 := by linarith
-    simpa [← eq,zs,zr'] using (subset_convexHull ℝ ((S ∩ P) ∪ (S ∩ Q))
-      (Or.inl ⟨hx, by simpa [zr'] using hxp⟩) : x ∈ _)
-  rw [← eq]
-  exact (convex_convexHull ℝ ((S ∩ P) ∪ (S ∩ Q))) (subset_convexHull ℝ _ (Or.inl ⟨hx,(P.smul_mem_iff zr).mp hxp⟩))
-    (subset_convexHull ℝ _ (Or.inr ⟨hy,(Q.smul_mem_iff zs).mp hyq⟩)) hr hs h1
-
-theorem radial_strict_positive {x : V} (hx : x ∈ radial S) (hn : x ≠ 0) : 0 < u x := by
-  obtain ⟨r,hr,y,hy,rfl⟩ := hx
-  simpa [hu y hy] using hr.lt_of_ne' (fun h => hn (by simp [h]))
-
-omit hu u in
-theorem radial_add (hS : Convex ℝ S) {x y : V} (hx : x ∈ radial S) (hy : y ∈ radial S) :
-    x+y ∈ radial S := by
-  obtain ⟨a,ha,x,hx,rfl⟩ := hx
-  obtain ⟨b,hb,y,hy,rfl⟩ := hy
-  by_cases h : a+b = 0
-  · have az : a=0 := by linarith
-    have bz : b=0 := by linarith
-    exact ⟨0,le_rfl,x,hx,by simp [az,bz]⟩
-  have hp : 0 < a+b := lt_of_le_of_ne (add_nonneg ha hb) (Ne.symm h)
-  refine ⟨a+b,hp.le,_,hS hx hy (div_nonneg ha hp.le) (div_nonneg hb hp.le)
-    (show a/(a+b)+b/(a+b)=1 by field_simp),?_⟩
-  rw [smul_add,smul_smul,smul_smul]
-  congr 1 <;> congr 1 <;> field_simp
-
-end
-
-theorem radial_closed {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] [FiniteDimensional ℝ V]
-    {S : Set V} (hc : IsCompact S) (u : V →ₗ[ℝ] ℝ) (hu : ∀ x ∈ S, u x = 1) :
-    IsClosed (radial S) := by
-  letI : CompactSpace S := isCompact_iff_compactSpace.mp hc
-  let G : Set (V × S) := {p | 0 ≤ u p.1 ∧ p.1 = u p.1 • (p.2 : V)}
-  have hG : IsClosed G := (isClosed_le continuous_const (u.continuous_of_finiteDimensional.comp
-    continuous_fst)).inter (isClosed_eq continuous_fst ((u.continuous_of_finiteDimensional.comp
-    continuous_fst).smul (continuous_subtype_val.comp continuous_snd)))
-  suffices eq : radial S = Prod.fst '' G by rw [eq]; exact isClosedMap_fst_of_compactSpace G hG
-  ext z
-  constructor
-  · rintro ⟨r,hr,x,hx,rfl⟩
-    have ev : u (r • x) = r := by simp [hu _ hx]
-    exact ⟨(r • x,⟨x,hx⟩),⟨ev.symm ▸ hr,by simp [ev]⟩,rfl⟩
-  · rintro ⟨⟨x,y⟩,hy,rfl⟩
-    exact ⟨u x,hy.1,y.val,y.2,hy.2⟩
-
-end F12
-end
-end
-
-/- F12.Quantum -/
-section
-noncomputable section
-namespace F12
-open Matrix Set Unitary Metric
-open scoped ComplexOrder MatrixOrder Matrix.Norms.L2Operator
-
-section
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-abbrev UGroup (ι : Type*) [Fintype ι] [DecidableEq ι] := unitary (Mat ι)
-
-/-- Finite spectrum makes a logarithm continuous on the spectrum of each unitary.
-The CFC computation follows mathlib's expUnitary_argSelfAdjoint. -/
-theorem unitary_connected : PathConnectedSpace (UGroup ι) := by
-  classical
-  have sur : Function.Surjective (selfAdjoint.expUnitary : selfAdjoint (Mat ι) → UGroup ι) := by
-    intro u
-    refine ⟨argSelfAdjoint u, Subtype.ext ?_⟩
-    have hc := (u.val.finite_spectrum)
-    rw [selfAdjoint.expUnitary_coe, argSelfAdjoint_coe, ← CFC.exp_eq_normedSpace_exp (𝕜 := ℂ),
-      ← cfc_comp_smul ..,
-      ← cfc_comp' (hg := (hc.image _).continuousOn _) (hf := hc.continuousOn _) ..]
-    conv_rhs => rw [← cfc_id' ℂ (u : Mat ι)]
-    congr! 1 with y hy
-    have hn : ‖y‖ = 1 := spectrum.norm_eq_one_of_unitary u.2 hy
-    have hlog : Complex.I * y.arg = Complex.log y :=
-      Complex.ext (by simp [Complex.log_re, hn]) (by simp [Complex.log_im])
-    simpa [← Complex.exp_eq_exp_ℂ, hlog] using Complex.exp_log (by aesop : y ≠ 0)
-  exact sur.pathConnectedSpace selfAdjoint.continuous_expUnitary
-
-theorem unitary_compact [Nonempty ι] : CompactSpace (UGroup ι) := by
-  apply isCompact_iff_compactSpace.mp
-  apply (isCompact_closedBall (0 : Mat ι) 1).of_isClosed_subset isClosed_unitary
-  intro u hu
-  simpa [Metric.mem_closedBall, dist_zero_right, CStarRing.norm_of_mem_unitary hu]
-
-def conjugate (u : UGroup ι) : Herm ι →ₗ[ℝ] Herm ι where
-  toFun D := ⟨conjStarAlgAut ℝ (Mat ι) u D.val, by
-    change star ((conjStarAlgAut ℝ (Mat ι) u) D.val) = _
-    rw [← map_star, show star D.val = D.val from D.2]⟩
-  map_add' x y := Subtype.ext ((conjStarAlgAut ℝ (Mat ι) u).map_add x.val y.val)
-  map_smul' r x := Subtype.ext (map_smul (conjStarAlgAut ℝ (Mat ι) u).toAlgEquiv.toLinearEquiv r x.val)
-
-@[simp] theorem conjugate_one (x : Herm ι) : conjugate 1 x = x := by
-  apply Subtype.ext
-  change (conjStarAlgAut ℝ (Mat ι) 1) x.val = _
-  rw [map_one]; rfl
-
-theorem conjugate_mul (u v : UGroup ι) (x : Herm ι) :
-    conjugate (u*v) x = conjugate u (conjugate v x) :=
-  Subtype.ext (conjStarAlgAut_mul_apply ..)
-
-def unitaryAction (u : UGroup ι) : Herm ι ≃ₗ[ℝ] Herm ι :=
-  LinearEquiv.ofLinear (conjugate u) (conjugate u⁻¹)
-    (by ext1 x; change conjugate u (conjugate u⁻¹ x) = x; rw [← conjugate_mul]; simp)
-    (by ext1 x; change conjugate u⁻¹ (conjugate u x) = x; rw [← conjugate_mul]; simp)
-
-theorem conjugate_density (u : UGroup ι) {x : Herm ι} (hx : x ∈ density ι) :
-    conjugate u x ∈ density ι := by
-  refine ⟨hx.1.mul_mul_conjTranspose_same u.val, ?_⟩
-  change (u.val * x.val * star u.val).trace = 1
-  rw [Matrix.trace_mul_cycle, Unitary.coe_star_mul_self, one_mul, hx.2]
-
-theorem unitaryAction_preserves (u : UGroup ι) : unitaryAction u '' density ι = density ι := by
-  refine Subset.antisymm (Set.image_subset_iff.mpr fun _ hx => conjugate_density u hx) ?_
-  intro x hx
-  exact ⟨_, conjugate_density u⁻¹ hx, (unitaryAction u).apply_symm_apply x⟩
-
-theorem density_convex : Convex ℝ (density ι) := by
-  intro x hx y hy a b ha hb hab
-  refine ⟨(hx.1.smul ha).add (hy.1.smul hb), ?_⟩
-  change (a • x.val + b • y.val).trace = 1
-  rw [Matrix.trace_add, Matrix.trace_smul, Matrix.trace_smul, hx.2, hy.2]
-  simpa [Complex.real_smul] using congrArg ((↑) : ℝ → ℂ) hab
-
-theorem density_weights {D : Herm ι} (h : D ∈ density ι) :
-    ∑ i, h.1.isHermitian.eigenvalues i = 1 := by
-  have ht := h.1.isHermitian.trace_eq_sum_eigenvalues
-  simpa using congrArg Complex.re (ht.symm.trans h.2)
-
-def orbitStates (ι : Type*) [Fintype ι] [DecidableEq ι] : Set (Herm ι) :=
-  {x | ∃ (u : UGroup ι) (i : ι), x = conjugate u (basisState i)}
-
-theorem spectral_sum (D : Herm ι) (h : D.val.IsHermitian) :
-    ∑ i, h.eigenvalues i • conjugate h.eigenvectorUnitary (basisState i) = D := by
-  simp_rw [← (conjugate h.eigenvectorUnitary).map_smul]
-  rw [← map_sum]
-  apply Subtype.ext
-  apply Eq.trans _ h.spectral_theorem.symm
-  apply congrArg (conjStarAlgAut ℂ (Mat ι) h.eigenvectorUnitary)
-  ext i j
-  by_cases hij : i = j <;> simp [basisState, Matrix.sum_apply, Pi.single_apply, Complex.real_smul, hij]
-
-theorem spectral_hull : density ι = convexHull ℝ (orbitStates ι) := by
-  classical
-  refine Subset.antisymm ?_ (convexHull_min ?_ density_convex)
-  · intro D hD
-    let h := hD.1.isHermitian
-    let u := h.eigenvectorUnitary
-    have sum_eq := spectral_sum D h
-    rw [← sum_eq]
-    exact (convex_convexHull ℝ _).sum_mem (fun i _ => hD.1.eigenvalues_nonneg i)
-      (density_weights hD) (fun i _ => subset_convexHull ℝ _ ⟨u,i,rfl⟩)
-  · rintro _ ⟨u,i,rfl⟩
-    exact conjugate_density u (basisState_mem i)
-
-end
-end F12
-end
-end
-
-/- F12.Dynamics -/
-section
-noncomputable section
-namespace F12
-open Matrix
-open scoped TensorProduct Kronecker ComplexOrder
-
-section
-variable {V W Z : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    [AddCommGroup Z] [Module ℝ Z]
-
-theorem minStates_map_right {S : Set V} {T : Set W} {U : Set Z} (f : W →ₗ[ℝ] Z)
-    (hf : Set.MapsTo f T U) : Set.MapsTo (f.lTensor V) (minStates S T) (minStates S U) := by
-  apply convexHull_min _ ((convex_convexHull ℝ _).linear_preimage _)
-  rintro _ ⟨x, hx, y, hy, rfl⟩
-  change f.lTensor V (x ⊗ₜ[ℝ] y) ∈ minStates S U
-  simpa using product_mem hx (hf hy)
-end
-
-def kron (x y : Herm Bit) : Herm PairBit :=
-  ⟨x.val ⊗ₖ y.val, by
-    change (x.val ⊗ₖ y.val)ᴴ = _
-    rw [Matrix.conjTranspose_kronecker, show x.valᴴ = x.val from x.2,
-      show y.valᴴ = y.val from y.2]⟩
-
-def kronMap : Herm Bit →ₗ[ℝ] Herm Bit →ₗ[ℝ] Herm PairBit :=
-  LinearMap.mk₂ ℝ kron
-    (fun x y z => Subtype.ext <| Matrix.add_kronecker x.val y.val z.val)
-    (fun r x y => Subtype.ext <| Matrix.smul_kronecker r x.val y.val)
-    (fun x y z => Subtype.ext <| Matrix.kronecker_add x.val y.val z.val)
-    (fun r x y => Subtype.ext <| Matrix.kronecker_smul r x.val y.val)
-
-def joint (a : A) (b : B) : AB := (kronMap.flip b).lTensor K a
-
-@[simp] theorem joint_product (k : K) (x y : Herm Bit) :
-    joint (k ⊗ₜ[ℝ] x) y = k ⊗ₜ[ℝ] kron x y := by simp [joint, kronMap]
-
-theorem joint_mem {a : A} {b : B} (ha : a ∈ statesA) (hb : b ∈ statesB) :
-    joint a b ∈ statesAB := by
-  apply minStates_map_right (kronMap.flip b) _ ha
-  intro x hx
-  exact ⟨hx.1.kronecker hb.1, (Matrix.trace_kronecker _ _).trans (by rw [hx.2, hb.2, mul_one])⟩
-
-def cnotIndex (i : PairBit) : PairBit := (i.1, i.2 + i.1)
-
-theorem cnot_twice (i : PairBit) : cnotIndex (cnotIndex i) = i := by
-  rcases i with ⟨i,j⟩
-  fin_cases i <;> fin_cases j <;> decide
-
-def cnotHerm : Herm PairBit →ₗ[ℝ] Herm PairBit where
-  toFun D := ⟨D.val.submatrix cnotIndex cnotIndex, (show D.val.IsHermitian from D.2).submatrix _⟩
-  map_add' _ _ := rfl
-  map_smul' _ _ := rfl
-
-@[simp] theorem cnotHerm_twice (D : Herm PairBit) : cnotHerm (cnotHerm D) = D := by
-  apply Subtype.ext
-  ext i j
-  change D.val (cnotIndex (cnotIndex i)) (cnotIndex (cnotIndex j)) = _
-  rw [cnot_twice, cnot_twice]
-
-def cnotEquiv : Herm PairBit ≃ₗ[ℝ] Herm PairBit :=
-  LinearEquiv.ofInvolutive cnotHerm cnotHerm_twice
-
-def gate : AB ≃ₗ[ℝ] AB := cnotEquiv.lTensor K
-
-theorem cnot_density : Set.MapsTo cnotHerm (density PairBit) (density PairBit) := by
-  intro D hD
-  refine ⟨hD.1.submatrix _, ?_⟩
-  let p : PairBit ≃ PairBit := ⟨_, _, cnot_twice, cnot_twice⟩
-  change (∑ i, D.val (p i) (p i)) = 1
-  exact (Equiv.sum_comp p fun i => D.val i i).trans hD.2
-
-theorem gate_reversible : gate '' statesAB = statesAB := by
-  have h : Set.MapsTo gate statesAB statesAB := minStates_map_right cnotHerm cnot_density
-  apply Set.Subset.antisymm (Set.image_subset_iff.mpr h)
-  intro w hw
-  refine ⟨gate w, h hw, ?_⟩
-  clear hw
-  induction w using TensorProduct.inductionOn with
-  | tmul k D =>
-    change k ⊗ₜ[ℝ] cnotHerm (cnotHerm D) = k ⊗ₜ[ℝ] D
-    rw [cnotHerm_twice]
-  | add x y hx hy => simp [map_add, hx, hy]
-
-/-- Discarding the disk factor by its normalization functional. -/
-def discardK (ι : Type*) : (K ⊗[ℝ] Herm ι) →ₗ[ℝ] Herm ι :=
-  (TensorProduct.lid ℝ _).toLinearMap.comp ((LinearMap.fst ℝ ℝ (ℂ × ℂ)).rTensor (Herm ι))
-
-@[simp] theorem discard_tmul (ι : Type*) (k : K) (D : Herm ι) :
-    discardK ι (k ⊗ₜ[ℝ] D) = k.1 • D := by simp [discardK]
-
-theorem discard_joint (a : A) (b : B) : discardK PairBit (joint a b) = kron (discardK Bit a) b := by
-  induction a using TensorProduct.inductionOn with
-  | tmul k D =>
-    rw [joint_product, discard_tmul, discard_tmul]
-    exact ((kronMap.flip b).map_smul k.1 D).symm
-  | add x y hx hy =>
-    change discardK _ ((kronMap.flip b).lTensor K (x+y)) = (kronMap.flip b) (discardK _ (x+y))
-    simp only [map_add]
-    exact congrArg₂ (· + ·) hx hy
-
-end F12
-end
-end
-
-/- F12.PureTensor -/
-section
-noncomputable section
-namespace F12
-open Set
-open scoped TensorProduct
-
-section
-variable {V W Z : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    [AddCommGroup Z] [Module ℝ Z]
-
-private theorem map_segment (f : V →ₗ[ℝ] W) {p x y : V}
-    (h : p ∈ openSegment ℝ x y) : f p ∈ openSegment ℝ (f x) (f y) := by
-  rcases h with ⟨a,b,ha,hb,hs,he⟩
-  exact ⟨a,b,ha,hb,hs, by rw [← he]; simp⟩
-
-/-- If a linear map is one-to-one on a generating fibre over an extreme point,
-convexification preserves that fibre and its unique point is extreme. -/
-theorem extreme_lift {G : Set V} {T : Set W} {z : V} (hz : z ∈ G) (f : V →ₗ[ℝ] W)
-    (ht : Convex ℝ T) (hmap : MapsTo f G T) (he : f z ∈ T.extremePoints ℝ)
-    (hf : ∀ p ∈ G, f p = f z → p = z) : z ∈ (convexHull ℝ G).extremePoints ℝ := by
-  let good : Set V := {p | f p ∈ T ∧ (f p = f z → p = z)}
-  have cover : convexHull ℝ G ⊆ good := by
-    apply convexHull_min (t := good) (fun p hp => ⟨hmap hp, hf p hp⟩)
-    apply convex_iff_openSegment_subset.mpr
-    intro p hp q hq r hr
-    have hi := map_segment f hr
-    refine ⟨ht.openSegment_subset hp.1 hq.1 hi, fun eq => ?_⟩
-    rw [eq] at hi
-    obtain ⟨hp',hq'⟩ := (mem_extremePoints.mp he).2 _ hp.1 _ hq.1 hi
-    rw [hp.2 hp', hq.2 hq', openSegment_same] at hr
-    exact hr
-  refine ⟨subset_convexHull ℝ G hz, ?_⟩
-  intro p hp q hq h
-  exact (cover hp).2 (he.2 (cover hp).1 (cover hq).1 (map_segment f h))
-
-def marginals (u : V →ₗ[ℝ] ℝ) (v : W →ₗ[ℝ] ℝ) :
-    V ⊗[ℝ] W →ₗ[ℝ] V × W :=
-  ((TensorProduct.rid ℝ V).toLinearMap.comp (v.lTensor V)).prod
-    ((TensorProduct.lid ℝ W).toLinearMap.comp (u.rTensor W))
-
-@[simp] theorem marginals_tmul (u : V →ₗ[ℝ] ℝ) (v : W →ₗ[ℝ] ℝ) (x : V) (y : W) :
-    marginals u v (x ⊗ₜ[ℝ] y) = (v y • x, u x • y) := by
-  simp [marginals]
-
-theorem pure_minStates {S : Set V} {T : Set W} (hs : Convex ℝ S) (ht : Convex ℝ T)
-    (u : V →ₗ[ℝ] ℝ) (v : W →ₗ[ℝ] ℝ) (hu : ∀ x ∈ S, u x = 1) (hv : ∀ y ∈ T, v y = 1) :
-    (minStates S T).extremePoints ℝ =
-      {z | ∃ x ∈ S.extremePoints ℝ, ∃ y ∈ T.extremePoints ℝ, z = x ⊗ₜ[ℝ] y} := by
-  let m := marginals u v
-  have ev (x) (hx : x ∈ S) (y) (hy : y ∈ T) : m (x ⊗ₜ[ℝ] y) = (x,y) := by
-    simp [m, hu x hx, hv y hy]
-  ext z
-  constructor
-  · intro hz
-    obtain ⟨x,hx,y,hy,rfl⟩ := extremePoints_convexHull_subset hz
-    refine ⟨x, ⟨hx, ?_⟩, y, ⟨hy, ?_⟩, rfl⟩
-    · intro a ha b hb h
-      have eq := hz.2 (product_mem ha hy) (product_mem hb hy)
-        (map_segment ((TensorProduct.mk ℝ V W).flip y) h)
-      have e := congrArg m eq
-      rw [ev _ ha _ hy, ev _ hx _ hy] at e
-      exact congrArg Prod.fst e
-    · intro a ha b hb h
-      have eq := hz.2 (product_mem hx ha) (product_mem hx hb)
-        (map_segment (TensorProduct.mk ℝ V W x) h)
-      have e := congrArg m eq
-      rw [ev _ hx _ ha, ev _ hx _ hy] at e
-      exact congrArg Prod.snd e
-  · rintro ⟨x,hx,y,hy,rfl⟩
-    apply extreme_lift (G := {p | ∃ a ∈ S, ∃ b ∈ T, p = a ⊗ₜ[ℝ] b})
-      ⟨x,hx.1,y,hy.1,rfl⟩ m (hs.prod ht)
-    · rintro _ ⟨a,ha,b,hb,rfl⟩
-      rw [ev _ ha _ hb]
-      exact ⟨ha,hb⟩
-    · rw [ev _ hx.1 _ hy.1, extremePoints_prod]
-      exact ⟨hx,hy⟩
-    · rintro _ ⟨a,ha,b,hb,rfl⟩ h
-      rw [ev _ ha _ hb, ev _ hx.1 _ hy.1, Prod.mk.injEq] at h
-      rw [h.1,h.2]
-
-end
-end F12
-end
-end
-
-/- F12.Compact -/
-section
-noncomputable section
-namespace F12
-open Set
-open scoped TensorProduct
-
-/-- Carathéodory bounds the number of vertices in a compact parametrization. -/
-theorem compact_hull {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
-    {S : Set E} (hc : IsCompact S) : IsCompact (convexHull ℝ S) := by
-  classical
-  letI : CompactSpace S := isCompact_iff_compactSpace.mp hc
-  let mix (n : ℕ) (p : stdSimplex ℝ (Fin n) × (Fin n → S)) : E :=
-    ∑ i, p.1.val i • (p.2 i).val
-  have cont (n : ℕ) : Continuous (mix n) := by
-    apply continuous_finsetSum
-    intro i _
-    exact ((continuous_apply i).comp (continuous_subtype_val.comp continuous_fst)).smul
-      (continuous_subtype_val.comp ((continuous_apply i).comp continuous_snd))
-  suffices eq : convexHull ℝ S = ⋃ n : Fin (Module.finrank ℝ E + 2), range (mix n.val) by
-    rw [eq]
-    exact isCompact_iUnion fun n => isCompact_range (cont n.val)
-  ext x
-  constructor
-  · intro hx
-    obtain ⟨ι,inst,z,w,hz,hi,hw,hs,he⟩ := eq_pos_convex_span_of_mem_convexHull hx
-    letI := inst
-    have hn := hi.card_le_finrank_succ
-    have hd := (vectorSpan ℝ (range z)).finrank_le
-    let n : Fin (Module.finrank ℝ E + 2) := ⟨Fintype.card ι, by omega⟩
-    let e : Fin n.val ≃ ι := (Fintype.equivFin ι).symm
-    refine mem_iUnion.mpr ⟨n, ?_⟩
-    refine ⟨(⟨fun i => w (e i), fun i => (hw _).le, (e.sum_comp w).trans hs⟩,
-      fun i => ⟨z (e i), hz (mem_range_self _)⟩), ?_⟩
-    exact (e.sum_comp (fun i => w i • z i)).trans he
-  · rintro hx
-    obtain ⟨n, ⟨w,z⟩, rfl⟩ := mem_iUnion.mp hx
-    exact (convex_convexHull ℝ S).sum_mem (fun i _ => w.2.1 i) w.2.2
-      (fun i _ => subset_convexHull ℝ S (z i).2)
-
-section
-variable {V W : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] [FiniteDimensional ℝ V]
-    [NormedAddCommGroup W] [NormedSpace ℝ W] [FiniteDimensional ℝ W]
-
-/-- Coordinates supply the unique finite-dimensional vector topology on the algebraic tensor. -/
-scoped instance tensorNorm : NormedAddCommGroup (V ⊗[ℝ] W) :=
-  let e := (Module.finBasis ℝ (V ⊗[ℝ] W)).equivFun
-  NormedAddCommGroup.induced _ _ e e.injective
-
-scoped instance tensorNormedSpace : NormedSpace ℝ (V ⊗[ℝ] W) :=
-  NormedSpace.induced ℝ _ _ (Module.finBasis ℝ (V ⊗[ℝ] W)).equivFun
-
-theorem tensor_continuous : Continuous (fun p : V × W => p.1 ⊗ₜ[ℝ] p.2) := by
-  letI : IsModuleTopology ℝ V := isModuleTopologyOfFiniteDimensional
-  letI : IsModuleTopology ℝ W := isModuleTopologyOfFiniteDimensional
-  letI : IsModuleTopology ℝ (V ⊗[ℝ] W) := isModuleTopologyOfFiniteDimensional
-  exact IsModuleTopology.continuous_bilinear_of_finite_left (TensorProduct.mk ℝ V W)
-
-theorem compact_minStates {S : Set V} {T : Set W} (hs : IsCompact S) (ht : IsCompact T) :
-    IsCompact (minStates S T) := by
-  apply compact_hull
-  convert (hs.prod ht).image tensor_continuous using 1
-  ext z
-  constructor
-  · rintro ⟨x,hx,y,hy,rfl⟩
-    exact ⟨(x,y), ⟨hx,hy⟩, rfl⟩
-  · rintro ⟨⟨x,y⟩,⟨hx,hy⟩,rfl⟩
-    exact ⟨x,hx,y,hy,rfl⟩
-
-end
-end F12
-end
-end
-
-/- F12.Local -/
-section
-noncomputable section
-namespace F12
-open Set Matrix Unitary
-open scoped ComplexOrder Matrix.Norms.L2Operator TensorProduct
-
-theorem conjugate_continuous {ι : Type*} [Fintype ι] [DecidableEq ι] (D : Herm ι) :
-    Continuous (fun u : UGroup ι => conjugate u D) := by
-  apply Continuous.subtype_mk
-  change Continuous (fun u : UGroup ι => u.val * D.val * star u.val)
-  fun_prop
-
-theorem density_compact {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] :
-    IsCompact (density ι) := by
-  letI := unitary_compact (ι := ι)
-  have eq : orbitStates ι = ⋃ i : ι, range (fun u : UGroup ι => conjugate u (basisState i)) := by
-    ext D
-    constructor
-    · rintro ⟨u,i,rfl⟩
-      exact mem_iUnion.mpr ⟨i, mem_range_self u⟩
-    · intro h
-      obtain ⟨i,u,rfl⟩ := mem_iUnion.mp h
-      exact ⟨u,i,rfl⟩
-  rw [spectral_hull, eq]
-  exact compact_hull (isCompact_iUnion fun i => isCompact_range (conjugate_continuous _))
-
-def bitFlip : UGroup Bit :=
-  ⟨!![0,1;1,0], by
-    apply Matrix.mem_unitaryGroup_iff.mpr
-    ext i j
-    fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_two,
-      Matrix.star_eq_conjTranspose, Matrix.one_apply]⟩
-
-theorem flip_basis : conjugate bitFlip (basisState 0) = basisState (1 : Bit) := by
-  apply Subtype.ext
-  change bitFlip.val * (basisState (0 : Bit)).val * bitFlip.valᴴ = _
-  ext i j
-  fin_cases i <;> fin_cases j <;> norm_num [Matrix.mul_apply, Fin.sum_univ_two, bitFlip,
-    basisState, Matrix.diagonal_apply, Pi.single_apply, Matrix.conjTranspose_apply,
-    Matrix.vecMul, dotProduct, Fin.sum_univ_two]
-
-def qubitOrbit (u : UGroup Bit) : B := conjugate u (basisState 0)
-
-theorem orbit_eq_range : orbitStates Bit = range qubitOrbit := by
-  ext D
-  constructor
-  · rintro ⟨u,i,rfl⟩
-    fin_cases i
-    · exact ⟨u,rfl⟩
-    · exact ⟨u * bitFlip, by simp [qubitOrbit, conjugate_mul, flip_basis]⟩
-  · rintro ⟨u,rfl⟩
-    exact ⟨u,0,rfl⟩
-
-theorem qubit_pure : statesB.extremePoints ℝ = range qubitOrbit := by
-  have sub : statesB.extremePoints ℝ ⊆ range qubitOrbit := by
-    unfold statesB
-    rw [spectral_hull, orbit_eq_range]
-    exact extremePoints_convexHull_subset
-  obtain ⟨x,hx⟩ := (density_compact (ι := Bit)).extremePoints_nonempty
-    ⟨basisState 0, basisState_mem _⟩
-  obtain ⟨v, hv⟩ := sub hx
-  apply Subset.antisymm sub
-  rintro _ ⟨u,rfl⟩
-  let t := u * v⁻¹
-  have h := mem_image_of_mem (unitaryAction t) hx
-  rw [image_extremePoints, unitaryAction_preserves] at h
-  rw [← hv] at h
-  have e : unitaryAction t (qubitOrbit v) = qubitOrbit u := by
-    change conjugate (u*v⁻¹) (conjugate v _) = _
-    rw [← conjugate_mul, inv_mul_cancel_right]
-    rfl
-  exact e ▸ h
-
-theorem qubit_pure_connected : IsConnected (statesB.extremePoints ℝ) := by
-  letI := unitary_connected (ι := Bit)
-  rw [qubit_pure]
-  exact isConnected_range (conjugate_continuous _)
-
-theorem localA_pure : statesA.extremePoints ℝ =
-    {p | ∃ k ∈ disks.extremePoints ℝ, ∃ D ∈ statesB.extremePoints ℝ, p = k ⊗ₜ[ℝ] D} := by
-  apply pure_minStates disks_convex density_convex (LinearMap.fst ℝ ℝ (ℂ × ℂ)) (traceForm Bit)
-  · exact fun _ h => h.1
-  · intro D h
-    change D.val.trace.re = 1
-    rw [h.2]; rfl
-
-theorem localA_pure_connected : IsConnected (statesA.extremePoints ℝ) := by
-  rw [localA_pure]
-  convert (disks_extreme_connected.prod qubit_pure_connected).image
-    (fun p : K × B => p.1 ⊗ₜ[ℝ] p.2) tensor_continuous.continuousOn using 1
-  ext z
-  constructor
-  · rintro ⟨k,hk,D,hD,rfl⟩
-    exact ⟨(k,D),⟨hk,hD⟩,rfl⟩
-  · rintro ⟨⟨k,D⟩,⟨hk,hD⟩,rfl⟩
-    exact ⟨k,hk,D,hD,rfl⟩
-
-theorem statesA_compact : IsCompact statesA := compact_minStates disks_compact density_compact
-theorem statesAB_compact : IsCompact statesAB := compact_minStates disks_compact density_compact
-
-def timeK : K →ₗ[ℝ] ℝ := LinearMap.fst ℝ ℝ (ℂ × ℂ)
-def mass (ι : Type*) [Fintype ι] : K ⊗[ℝ] Herm ι →ₗ[ℝ] ℝ := tensorEffect timeK (traceForm ι)
-
-theorem mass_one {ι : Type*} [Fintype ι] {w : K ⊗[ℝ] Herm ι}
-    (h : w ∈ minStates disks (density ι)) : mass ι w = 1 := by
-  apply (convexHull_min (t := mass ι ⁻¹' {1}) _ ((convex_singleton (1 : ℝ)).linear_preimage _)) h
-  rintro _ ⟨k,hk,D,hD,rfl⟩
-  change tensorEffect timeK (traceForm ι) _ = 1
-  rw [tensorEffect_apply]
-  change k.1 * D.val.trace.re = 1
-  rw [hk.1,hD.2]; norm_num
-
-theorem local_irreducible : ¬ BaseSplits statesA ∧ ¬ BaseSplits statesB := by
-  constructor
-  · apply irreducible_of_connected_extreme (S := statesA) statesA_compact
-      (show Convex ℝ statesA from convex_convexHull ℝ _) _ localA_pure_connected.isPreconnected
-    intro h
-    have t : mass Bit (0 : A) = 1 := @mass_one Bit _ 0 h
-    simpa using t
-  · apply irreducible_of_connected_extreme (S := statesB) (density_compact (ι := Bit)) (density_convex (ι := Bit)) _
-      qubit_pure_connected.isPreconnected
-    intro h
-    have t : (0 : Mat Bit).trace = 1 := h.2
-    simpa using t
-
-end F12
-end
-end
-
-/- F12.Systems -/
-section
-noncomputable section
-namespace F12
-open Set Matrix
-open scoped TensorProduct Matrix.Norms.L2Operator
-
-theorem density_spans {ι : Type*} [Fintype ι] [DecidableEq ι] :
-    Submodule.span ℝ (density ι) = ⊤ := by
-  rw [eq_top_iff]
-  intro D _
-  let h : D.val.IsHermitian := D.2
-  rw [← spectral_sum D h]
-  exact Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _ (Submodule.subset_span
-    (conjugate_density _ (basisState_mem i)))
-
-theorem disks_span : Submodule.span ℝ disks = ⊤ := by
-  rw [eq_top_iff]
-  rintro ⟨t,z,w⟩ _
-  let c := max ‖z‖ ‖w‖ + 1
-  have hc : 0 < c := by dsimp [c]; positivity
-  let o : K := (1,0,0)
-  let k : K := (1,c⁻¹ • z,c⁻¹ • w)
-  have ho : o ∈ disks := by simp [o,disks]
-  have hk : k ∈ disks := by
-    refine ⟨rfl,?_,?_⟩
-    · change ‖c⁻¹ • z‖ ≤ 1
-      rw [norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr hc),← div_eq_inv_mul,div_le_iff₀ hc]
-      dsimp [c]; linarith [le_max_left ‖z‖ ‖w‖]
-    · change ‖c⁻¹ • w‖ ≤ 1
-      rw [norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr hc),← div_eq_inv_mul,div_le_iff₀ hc]
-      dsimp [c]; linarith [le_max_right ‖z‖ ‖w‖]
-  have eq : (t,z,w) = c • k + (t-c) • o := by
-    simp [k,o,smul_smul,hc.ne']
-  rw [eq]
-  exact Submodule.add_mem _ (Submodule.smul_mem _ _ (Submodule.subset_span hk))
-    (Submodule.smul_mem _ _ (Submodule.subset_span ho))
-
-theorem min_spans {V W : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup W] [Module ℝ W]
-    {S : Set V} {T : Set W} (hS : Submodule.span ℝ S = ⊤) (hT : Submodule.span ℝ T = ⊤) :
-    Submodule.span ℝ (minStates S T) = ⊤ := by
-  let m := TensorProduct.mk ℝ V W
-  have eq : Submodule.span ℝ (image2 (fun x y => m x y) S T) = ⊤ := by
-    rw [← Submodule.map₂_span_span,hS,hT]
-    exact TensorProduct.map₂_mk_top_top_eq_top ..
-  apply top_unique
-  rw [← eq]
-  apply Submodule.span_mono
-  rintro _ ⟨x,hx,y,hy,rfl⟩
-  exact product_mem hx hy
-
-/-- Normalized base and homogeneous cone requirements used in the paper. -/
-structure ProperSystem {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
-    (S : Set V) (u : Module.Dual ℝ V) : Prop where
-  nonempty : S.Nonempty
-  compact : IsCompact S
-  convex : Convex ℝ S
-  closedCone : IsClosed (radial S)
-  zero_mem : 0 ∈ radial S
-  add_mem : ∀ x ∈ radial S, ∀ y ∈ radial S, x+y ∈ radial S
-  smul_mem : ∀ r : ℝ, 0 ≤ r → ∀ x ∈ radial S, r • x ∈ radial S
-  pointed : ∀ x ∈ radial S, -x ∈ radial S → x = 0
-  spanning : Submodule.span ℝ (radial S) = ⊤
-  strictMass : ∀ x ∈ radial S, x ≠ 0 → 0 < u x
-  base : {x ∈ radial S | u x = 1} = S
-
-theorem proper_of_base {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] [FiniteDimensional ℝ V]
-    {S : Set V} (u : Module.Dual ℝ V) (hn : S.Nonempty) (hc : IsCompact S) (hv : Convex ℝ S)
-    (hs : Submodule.span ℝ S = ⊤) (hu : ∀ x ∈ S, u x = 1) : ProperSystem S u := by
-  obtain ⟨x,hx⟩ := hn
-  refine ⟨⟨x,hx⟩,hc,hv,radial_closed hc u hu,⟨0,le_rfl,x,hx,(zero_smul ℝ x).symm⟩,
-    fun _ hy _ hz => radial_add hv hy hz,?_,?_,?_,fun _ => radial_strict_positive u hu,radial_base u hu⟩
-  · rintro r hr _ ⟨s,hs,v,hv,rfl⟩
-    exact ⟨r*s,mul_nonneg hr hs,v,hv,smul_smul ..⟩
-  · intro v h1 h2
-    by_contra h
-    have p := radial_strict_positive u hu h1 h
-    have q := radial_strict_positive u hu h2 (neg_ne_zero.mpr h)
-    rw [map_neg] at q
-    linarith
-  · exact top_unique (hs ▸ Submodule.span_mono (R := ℝ) (subset_radial (S := S)))
-
-theorem systems_proper : ProperSystem statesA (mass Bit) ∧ ProperSystem statesB (traceForm Bit) ∧
-    ProperSystem statesAB (mass PairBit) := by
-  have common (ι : Type) [Fintype ι] [DecidableEq ι] (i : ι) :
-      ProperSystem (minStates disks (density ι)) (mass ι) :=
-    proper_of_base _ ⟨_,product_mem (corner_mem false false) (basisState_mem i)⟩
-      (compact_minStates disks_compact (by letI : Nonempty ι := ⟨i⟩; exact density_compact))
-      (convex_convexHull _ _) (min_spans disks_span density_spans) (fun _ => mass_one)
-  refine ⟨common Bit 0,proper_of_base _ ⟨_,basisState_mem 0⟩ (density_compact (ι := Bit))
-    (density_convex (ι := Bit)) density_spans ?_,common PairBit (0,0)⟩
-  intro D h
-  change D.val.trace.re = 1
-  rw [h.2]; rfl
-
-theorem cones_irreducible : ¬ ConeSplits (radial statesA) ∧ ¬ ConeSplits (radial statesB) := by
-  constructor
-  · intro h
-    exact local_irreducible.1 (cone_split_implies_base_split (mass Bit) (fun _ => mass_one)
-      systems_proper.1.convex h)
-  · intro h
-    apply local_irreducible.2 (cone_split_implies_base_split (traceForm Bit) _ systems_proper.2.1.convex h)
-    intro D hD
-    change D.val.trace.re = 1
-    rw [hD.2]; rfl
-
-end F12
-end
-end
-
-/- F12.Symmetries -/
-section
-noncomputable section
-namespace F12
-open Matrix Set
-open scoped TensorProduct Kronecker Matrix.Norms.L2Operator
-
-abbrev Rot := Circle × Circle
-abbrev GA := Rot × UGroup Bit
-abbrev GB := UGroup Bit
-abbrev GAB := Rot × UGroup PairBit
-
-def rotate (r : Rot) : K ≃ₗ[ℝ] K where
-  toFun k := (k.1,(r.1 : ℂ)*k.2.1,(r.2 : ℂ)*k.2.2)
-  invFun k := (k.1,((r.1 : ℂ)⁻¹)*k.2.1,((r.2 : ℂ)⁻¹)*k.2.2)
-  left_inv k := by simp [← mul_assoc]
-  right_inv k := by simp [← mul_assoc]
-  map_add' x y := by simp [mul_add]
-  map_smul' a x := by simp [Complex.real_smul, mul_left_comm]
-
-theorem rotate_valid (r : Rot) {k : K} (h : k ∈ disks) : rotate r k ∈ disks :=
-  ⟨h.1, by simpa [rotate, norm_mul] using h.2.1, by simpa [rotate, norm_mul] using h.2.2⟩
-
-def act (ι : Type*) [Fintype ι] [DecidableEq ι] (r : Rot) (u : UGroup ι) :=
-  TensorProduct.congr (rotate r) (unitaryAction u)
-
-theorem act_tmul {ι : Type*} [Fintype ι] [DecidableEq ι] (r : Rot) (u : UGroup ι)
-    (k : K) (D : Herm ι) : act ι r u (k ⊗ₜ[ℝ] D) = rotate r k ⊗ₜ[ℝ] conjugate u D := rfl
-
-theorem act_one {ι : Type*} [Fintype ι] [DecidableEq ι] (w : K ⊗[ℝ] Herm ι) :
-    act ι 1 1 w = w := by
-  induction w using TensorProduct.inductionOn with
-  | tmul k D => rw [act_tmul, conjugate_one]; simp [rotate]
-  | add x y hx hy => simp [hx,hy]
-
-theorem act_mul {ι : Type*} [Fintype ι] [DecidableEq ι] (r s : Rot) (u v : UGroup ι)
-    (w : K ⊗[ℝ] Herm ι) : act ι (r*s) (u*v) w = act ι r u (act ι s v w) := by
-  induction w using TensorProduct.inductionOn with
-  | tmul k D => simp only [act_tmul,conjugate_mul]; simp [rotate,mul_assoc]
-  | add x y hx hy => simp [hx,hy]
-
-theorem act_preserves {ι : Type*} [Fintype ι] [DecidableEq ι] (r : Rot) (u : UGroup ι) :
-    act ι r u '' minStates disks (density ι) = minStates disks (density ι) := by
-  have forward (s : Rot) (v : UGroup ι) :
-      MapsTo (act ι s v) (minStates disks (density ι)) (minStates disks (density ι)) := by
-    apply convexHull_min _ ((convex_convexHull ℝ _).linear_preimage (act ι s v).toLinearMap)
-    rintro _ ⟨k,hk,D,hD,rfl⟩
-    exact product_mem (rotate_valid s hk) (conjugate_density v hD)
-  refine Subset.antisymm (image_subset_iff.mpr (forward ..)) ?_
-  intro w hw
-  exact ⟨_, forward r⁻¹ u⁻¹ hw, by rw [← act_mul]; simp [act_one]⟩
-
-def actionA (g : GA) := act Bit g.1 g.2
-def actionB (g : GB) := unitaryAction g
-def actionAB (g : GAB) := act PairBit g.1 g.2
-
-theorem groups_compact_connected : (CompactSpace GA ∧ PathConnectedSpace GA) ∧
-    (CompactSpace GB ∧ PathConnectedSpace GB) := by
-  letI := unitary_compact (ι := Bit)
-  letI := unitary_connected (ι := Bit)
-  exact ⟨⟨inferInstance,inferInstance⟩,⟨inferInstance,inferInstance⟩⟩
-
-theorem qubit_transitive {D E : B} (hD : D ∈ statesB.extremePoints ℝ)
-    (hE : E ∈ statesB.extremePoints ℝ) : ∃ u : GB, actionB u D = E := by
-  rw [qubit_pure] at hD hE
-  obtain ⟨u,rfl⟩ := hD
-  obtain ⟨v,rfl⟩ := hE
-  refine ⟨v*u⁻¹,?_⟩
-  change conjugate (v*u⁻¹) (conjugate u _) = conjugate v _
-  rw [← conjugate_mul, inv_mul_cancel_right]
-
-theorem disks_transitive {k l : K} (hk : k ∈ disks.extremePoints ℝ)
-    (hl : l ∈ disks.extremePoints ℝ) : ∃ r : Rot, rotate r k = l := by
-  rw [disks_extreme] at hk hl
-  let a : Circle := ⟨k.2.1,hk.2.1⟩
-  let b : Circle := ⟨k.2.2,hk.2.2⟩
-  let c : Circle := ⟨l.2.1,hl.2.1⟩
-  let d : Circle := ⟨l.2.2,hl.2.2⟩
-  refine ⟨(c*a⁻¹,d*b⁻¹),Prod.ext (hk.1.trans hl.1.symm) (Prod.ext ?_ ?_)⟩
-  · exact congrArg ((↑) : Circle → ℂ) (inv_mul_cancel_right c a)
-  · exact congrArg ((↑) : Circle → ℂ) (inv_mul_cancel_right d b)
-
-theorem localA_transitive {x y : A} (hx : x ∈ statesA.extremePoints ℝ)
-    (hy : y ∈ statesA.extremePoints ℝ) : ∃ g : GA, actionA g x = y := by
-  rw [localA_pure] at hx hy
-  obtain ⟨k,hk,D,hD,rfl⟩ := hx
-  obtain ⟨l,hl,E,hE,rfl⟩ := hy
-  obtain ⟨r,hr⟩ := disks_transitive hk hl
-  obtain ⟨u,hu⟩ := qubit_transitive hD hE
-  exact ⟨(r,u),congrArg₂ (TensorProduct.tmul ℝ) hr hu⟩
-
-def tensorUnitary (u v : GB) : UGroup PairBit :=
-  ⟨u.val ⊗ₖ v.val, by
-    apply Matrix.mem_unitaryGroup_iff.mpr
-    rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_kronecker, ← Matrix.mul_kronecker_mul,
-      show u.val * u.valᴴ = 1 from Unitary.coe_mul_star_self u,
-      show v.val * v.valᴴ = 1 from Unitary.coe_mul_star_self v]
-    simp⟩
-
-theorem local_extension (g : GA) (h : GB) : ∃ t : GAB,
-    ∀ a b, actionAB t (joint a b) = joint (actionA g a) (actionB h b) := by
-  refine ⟨(g.1,tensorUnitary g.2 h),?_⟩
-  intro a b
-  induction a using TensorProduct.inductionOn with
-  | tmul k D =>
-    simp only [actionAB,actionA,joint_product,act_tmul]
-    congr 1
-    apply Subtype.ext
-    change (g.2.val ⊗ₖ h.val) * (D.val ⊗ₖ b.val) * (g.2.val ⊗ₖ h.val)ᴴ =
-      (g.2.val * D.val * g.2.valᴴ) ⊗ₖ (h.val * b.val * h.valᴴ)
-    rw [Matrix.conjTranspose_kronecker, ← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul]
-  | add x y hx hy =>
-    simp only [joint,map_add] at hx hy ⊢
-    rw [hx,hy]
-
-end F12
-end
-end
-
-/- F12.TraceDual -/
-section
-noncomputable section
-namespace F12
-open Matrix
-open scoped ComplexOrder MatrixOrder Matrix.Norms.L2Operator
-
-variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-def pairing : Herm ι →ₗ[ℝ] Herm ι →ₗ[ℝ] ℝ :=
-  LinearMap.mk₂ ℝ (fun x y => (x.val * y.val).trace.re)
-    (by intros; simp [add_mul])
-    (by intros; simp [smul_mul_assoc, Complex.real_smul])
-    (by intros; simp [mul_add])
-    (by intros; simp [mul_smul_comm, Complex.real_smul])
-
-theorem pairing_real (x y : Herm ι) : ((pairing x y : ℝ) : ℂ) = (x.val*y.val).trace := by
-  apply Complex.conj_eq_iff_re.mp
-  change star (x.val*y.val).trace = _
-  rw [← Matrix.trace_conjTranspose, Matrix.conjTranspose_mul,
-    show y.valᴴ = y.val from y.2, show x.valᴴ = x.val from x.2, Matrix.trace_mul_comm]
-
-theorem pairing_injective : Function.Injective (pairing (ι := ι)) := by
-  apply (LinearMap.ker_eq_bot).mp
-  rw [Submodule.eq_bot_iff]
-  intro x hx
-  have z : pairing x = 0 := hx
-  have t := pairing_real x x
-  rw [z] at t
-  have sq : (x.valᴴ * x.val).trace = 0 := by
-    rw [show x.valᴴ = x.val from x.2]; simpa using t.symm
-  exact Subtype.ext (Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp sq)
-
-def traceDual : Herm ι ≃ₗ[ℝ] Module.Dual ℝ (Herm ι) :=
-  LinearEquiv.ofBijective pairing ⟨pairing_injective,
-    (LinearMap.injective_iff_surjective_of_finrank_eq_finrank (f := pairing (ι := ι))
-      (Subspace.dual_finrank_eq (K := ℝ) (V := Herm ι)).symm).mp
-      pairing_injective⟩
-
-theorem trace_real (x : Herm ι) : ((traceForm ι x : ℝ) : ℂ) = x.val.trace := by
-  change (↑x.val.trace.re : ℂ) = x.val.trace
-  apply Complex.conj_eq_iff_re.mp
-  change star x.val.trace = x.val.trace
-  rw [← Matrix.trace_conjTranspose, show x.valᴴ = x.val from x.2]
-
-/-- A nonnegative functional on density operators is nonnegative on the PSD cone. -/
-theorem positive_unnormalized (e : Herm ι →ₗ[ℝ] ℝ) (he : ∀ D ∈ density ι, 0 ≤ e D)
-    {x : Herm ι} (hx : x.val.PosSemidef) : 0 ≤ e x := by
-  by_cases h : x.val = 0
-  · have : x = 0 := Subtype.ext h
-    simp [this]
-  have hn : 0 < traceForm ι x := by
-    apply lt_of_le_of_ne (Complex.nonneg_iff.mp hx.trace_nonneg).1
-    intro z
-    apply h
-    apply hx.trace_eq_zero_iff.mp
-    rw [← trace_real x]
-    change (↑x.val.trace.re : ℂ) = 0
-    rw [← z]; rfl
-  let r := traceForm ι x
-  have normed : r⁻¹ • x ∈ density ι := by
-    refine ⟨hx.smul (inv_nonneg.mpr hn.le), ?_⟩
-    change (r⁻¹ • x.val).trace = 1
-    rw [Matrix.trace_smul, ← trace_real x, Complex.real_smul]
-    change (↑r⁻¹ : ℂ) * ↑r = 1
-    exact_mod_cast inv_mul_cancel₀ hn.ne'
-  have hpos := he _ normed
-  rw [map_smul, smul_eq_mul] at hpos
-  exact nonneg_of_mul_nonneg_right hpos (inv_pos.mpr hn)
-
-theorem psd_of_positive_pairing {X : Herm ι}
-    (h : ∀ x : Herm ι, x.val.PosSemidef → 0 ≤ pairing X x) : X.val.PosSemidef := by
-  apply Matrix.PosSemidef.of_dotProduct_mulVec_nonneg (show X.val.IsHermitian from X.2)
-  intro v
-  let p := Matrix.posSemidef_vecMulVec_self_star v
-  let D : Herm ι := ⟨_,p.isHermitian⟩
-  have ht := pairing_real X D
-  change ((pairing X D : ℝ) : ℂ) = (X.val * vecMulVec v (star v)).trace at ht
-  rw [mul_vecMulVec, trace_vecMulVec, dotProduct_comm] at ht
-  rw [← ht]
-  exact_mod_cast h D p
-
-def identityHerm : Herm ι := ⟨1, star_one _⟩
-
-theorem pairing_id (D : Herm ι) : pairing identityHerm D = traceForm ι D := by
-  change ((1 : Mat ι)*D.val).trace.re = D.val.trace.re
-  rw [one_mul]
-
-theorem quantum_effect_representation (e : Herm ι →ₗ[ℝ] ℝ)
-    (h : ∀ D ∈ density ι, e D ∈ Set.Icc 0 1) :
-    ∃ X : Herm ι, X.val.PosSemidef ∧ (1-X.val).PosSemidef ∧ pairing X = e := by
-  let X := (traceDual (ι := ι)).symm e
-  have eq : pairing X = e := traceDual.apply_symm_apply _
-  refine ⟨X, psd_of_positive_pairing (fun D hD => ?_), ?_, eq⟩
-  · rw [eq]
-    exact positive_unnormalized e (fun D hD => (h D hD).1) hD
-  · change (identityHerm - X : Herm ι).val.PosSemidef
-    apply psd_of_positive_pairing
-    intro D hD
-    have h' := positive_unnormalized (traceForm ι - e) (fun y hy => by
-      change 0 ≤ y.val.trace.re - e y
-      rw [hy.2]; exact sub_nonneg.mpr (h y hy).2) hD
-    rw [map_sub, LinearMap.sub_apply, pairing_id, eq]
-    exact h'
-
-theorem pairing_positive {X D : Herm ι} (hx : X.val.PosSemidef) (hd : D.val.PosSemidef) :
-    0 ≤ pairing X D := by
-  obtain ⟨a,he⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hx.nonneg
-  change 0 ≤ (X.val * D.val).trace.re
-  rw [he]
-  have tr : (star a * a * D.val).trace = (a * D.val * aᴴ).trace := by
-    rw [Matrix.trace_mul_cycle]
-    rw [Matrix.trace_mul_cycle]
-    rfl
-  rw [tr]
-  exact (Complex.nonneg_iff.mp (hd.mul_mul_conjTranspose_same a).trace_nonneg).1
-
-end F12
-end
-end
-
-/- F12.Tomography -/
-section
-noncomputable section
-namespace F12
-open Matrix Set
-open scoped TensorProduct Kronecker ComplexOrder
-
-theorem herm_dimension {ι : Type*} [Fintype ι] :
-    Module.finrank ℝ (Herm ι) = Fintype.card ι * Fintype.card ι := by
-  let hI : Complex.I ∈ skewAdjoint ℂ := Complex.conj_I
-  let e : Herm ι ≃ₗ[ℝ] skewAdjoint (Mat ι) :=
-    { toFun := fun x => ⟨Complex.I • x.val, IsSelfAdjoint.smul_mem_skewAdjoint hI x.2⟩
-      invFun := fun y => ⟨(-Complex.I) • y.val, isSelfAdjoint_smul_of_mem_skewAdjoint
-        ((skewAdjoint ℂ).neg_mem hI) y.2⟩
-      left_inv := fun x => Subtype.ext (by simp [smul_smul, Complex.I_mul_I])
-      right_inv := fun x => Subtype.ext (by simp [smul_smul, Complex.I_mul_I])
-      map_add' := fun x y => Subtype.ext (smul_add _ _ _)
-      map_smul' := fun r x => Subtype.ext (smul_comm _ _ _) }
-  have h := (StarModule.decomposeProdAdjoint ℝ (Mat ι)).finrank_eq
-  letI : Module.Finite ℝ (selfAdjoint (Mat ι)) := inferInstanceAs (Module.Finite ℝ (Herm ι))
-  letI : Module.Finite ℝ (skewAdjoint (Mat ι)) :=
-    inferInstanceAs (Module.Finite ℝ (skewAdjoint.submodule ℝ (Mat ι)))
-  rw [Module.finrank_prod, ← e.finrank_eq, Module.finrank_matrix, Complex.finrank_real_complex] at h
-  change _ = Module.finrank ℝ (Herm ι) + Module.finrank ℝ (Herm ι) at h
-  omega
-
-theorem dimensions : Module.finrank ℝ A = 20 ∧ Module.finrank ℝ B = 4 ∧
-    Module.finrank ℝ AB = 80 := by
-  simp [A,B,AB,K,Bit,PairBit,Module.finrank_tensorProduct, Module.finrank_prod, herm_dimension]
-
-def kronLift : (B ⊗[ℝ] B) →ₗ[ℝ] Herm PairBit := TensorProduct.lift kronMap
-
-theorem pairing_kron (X Y D E : B) :
-    pairing (kron X Y) (kron D E) = pairing X D * pairing Y E := by
-  change ((X.val ⊗ₖ Y.val * (D.val ⊗ₖ E.val)).trace).re = _
-  rw [← Matrix.mul_kronecker_mul, Matrix.trace_kronecker, ← pairing_real X D, ← pairing_real Y E]
-  simp
-
-theorem born_kron_lift (X Y : B) (z : B ⊗[ℝ] B) :
-    pairing (kron X Y) (kronLift z) =
-    (TensorProduct.dualDistribEquiv ℝ B B (pairing X ⊗ₜ[ℝ] pairing Y)) z := by
-  induction z using TensorProduct.inductionOn with
-  | tmul D E =>
-    change pairing (kron X Y) (kron D E) = pairing Y E * pairing X D
-    rw [pairing_kron, mul_comm]
-  | add _ _ ha hb => simp only [map_add, ha, hb]
-
-theorem kronLift_injective : Function.Injective kronLift := by
-  intro x y hxy
-  apply sub_eq_zero.mp
-  let z := x-y
-  have hz : kronLift z = 0 := by simp [z,hxy]
-  change z = 0
-  apply (Module.forall_dual_apply_eq_zero_iff ℝ _).mp
-  intro φ
-  obtain ⟨w,rfl⟩ := (TensorProduct.dualDistribEquiv ℝ B B).surjective φ
-  induction w using TensorProduct.inductionOn with
-  | tmul f g =>
-    obtain ⟨X,rfl⟩ := (traceDual (ι := Bit)).surjective f
-    obtain ⟨Y,rfl⟩ := (traceDual (ι := Bit)).surjective g
-    change TensorProduct.dualDistribEquiv ℝ B B (pairing X ⊗ₜ[ℝ] pairing Y) z = _
-    rw [← born_kron_lift, show kronLift z = 0 from hz, map_zero]
-  | add _ _ ha hb => simp [ha,hb]
-
-private theorem equal_dim : Module.finrank ℝ (B ⊗[ℝ] B) = Module.finrank ℝ (Herm PairBit) := by
-  rw [Module.finrank_tensorProduct, dimensions.2.1, herm_dimension]
-  decide
-
-def kronEquiv : (B ⊗[ℝ] B) ≃ₗ[ℝ] Herm PairBit :=
-  LinearMap.linearEquivOfInjective (K := ℝ) (V := B ⊗[ℝ] B) (V₂ := ↥(Herm PairBit))
-    kronLift kronLift_injective equal_dim
-
-@[simp] theorem kronEquiv_tmul (a b : B) : kronEquiv (a ⊗ₜ[ℝ] b) = kron a b := rfl
-
-def jointEquiv : (A ⊗[ℝ] B) ≃ₗ[ℝ] AB :=
-  (TensorProduct.assoc ℝ K B B).trans (kronEquiv.lTensor K)
-
-theorem jointEquiv_tmul (a : A) (b : B) : jointEquiv (a ⊗ₜ[ℝ] b) = joint a b := by
-  induction a using TensorProduct.inductionOn with
-  | tmul k x =>
-    rw [joint_product]
-    rfl
-  | add x y hx hy =>
-    rw [TensorProduct.add_tmul, map_add, hx, hy]
-    exact ((kronMap.flip b).lTensor K).map_add x y |>.symm
-
-def productEffect (e : A →ₗ[ℝ] ℝ) (f : B →ₗ[ℝ] ℝ) : AB →ₗ[ℝ] ℝ :=
-  (tensorEffect e f).comp jointEquiv.symm.toLinearMap
-
-theorem productEffect_joint (e : A →ₗ[ℝ] ℝ) (f : B →ₗ[ℝ] ℝ) (a : A) (b : B) :
-    productEffect e f (joint a b) = e a * f b := by
-  rw [← jointEquiv_tmul]
-  simp [productEffect]
-
-end F12
-end
-end
-
-/- F12.Entanglement -/
-section
-noncomputable section
-namespace F12
-open Matrix
-open scoped MatrixOrder ComplexOrder Kronecker TensorProduct
-
-def plus : Herm Bit :=
-  ⟨Matrix.of fun _ _ => (1/2 : ℂ), by
-    change (Matrix.of fun (_ _ : Bit) => (1/2 : ℂ))ᴴ = _
-    ext i j
-    simp⟩
-
-theorem plus_mem : plus ∈ density Bit := by
-  constructor
-  · have idemp : plus.valᴴ * plus.val = plus.val := by
-      ext i j
-      norm_num [plus, Matrix.mul_apply, Fin.sum_univ_two, Matrix.conjTranspose_apply]
-    rw [← idemp]
-    exact Matrix.posSemidef_conjTranspose_mul_self _
-  · norm_num [plus, Matrix.trace, Fin.sum_univ_two]
-
-def disk0 : K := corner false false
-def inputA : A := disk0 ⊗ₜ[ℝ] plus
-def inputB : B := basisState 0
-def output : AB := gate (joint inputA inputB)
-
-theorem inputA_mem : inputA ∈ statesA := product_mem (corner_mem ..) plus_mem
-theorem inputB_mem : inputB ∈ statesB := basisState_mem _
-theorem output_mem : output ∈ statesAB :=
-  (Set.image_subset_iff.mp gate_reversible.le) (joint_mem inputA_mem inputB_mem)
-
-theorem output_eq : output = disk0 ⊗ₜ[ℝ] cnotHerm (kron plus inputB) := by
-  simp [output, inputA, gate, cnotEquiv, LinearEquiv.ofInvolutive]
-
-def pt : Mat PairBit →ₗ[ℝ] Mat PairBit where
-  toFun D := Matrix.of fun i j => D (i.1,j.2) (j.1,i.2)
-  map_add' _ _ := rfl
-  map_smul' _ _ := rfl
-
-theorem pt_kron (x y : Herm Bit) : pt (kron x y).val = x.val ⊗ₖ y.valᵀ := rfl
-
-theorem psd_convex {ι : Type*} : Convex ℝ {M : Mat ι | M.PosSemidef} := by
-  intro x hx y hy a b ha hb _
-  exact (Matrix.PosSemidef.smul hx ha).add (Matrix.PosSemidef.smul hy hb)
-
-theorem discard_positive {a : A} (ha : a ∈ statesA) : ((discardK Bit a).val).PosSemidef := by
-  let f := (Herm Bit).subtype.comp (discardK Bit)
-  apply (convexHull_min (t := f ⁻¹' {D | D.PosSemidef}) _ (psd_convex.linear_preimage f)) ha
-  rintro _ ⟨k, hk, D, hD, rfl⟩
-  change ((discardK Bit (k ⊗ₜ[ℝ] D)).val).PosSemidef
-  rw [discard_tmul, hk.1, one_smul]
-  exact hD.1
-
-def separable : Set AB := convexHull ℝ {w | ∃ a ∈ statesA, ∃ b ∈ statesB, w = joint a b}
-
-theorem separable_ppt {w : AB} (hw : w ∈ separable) :
-    (pt (discardK PairBit w).val).PosSemidef := by
-  let f := pt.comp ((Herm PairBit).subtype.comp (discardK PairBit))
-  apply (convexHull_min (t := f ⁻¹' {D | D.PosSemidef}) _ (psd_convex.linear_preimage f)) hw
-  rintro _ ⟨a, ha, b, hb, rfl⟩
-  change (pt (discardK PairBit (joint a b)).val).PosSemidef
-  rw [discard_joint, pt_kron]
-  exact (discard_positive ha).kronecker hb.1.transpose
-
-theorem discard_output : discardK PairBit output = cnotHerm (kron plus inputB) := by
-  rw [output_eq, discard_tmul]
-  exact one_smul _ _
-
-/-- The Bell density, including the off-diagonal coherences. -/
-theorem bell_entry (i j : PairBit) :
-    (discardK PairBit output).val i j =
-      if i.1 = i.2 ∧ j.1 = j.2 then 1/2 else 0 := by
-  rw [discard_output]
-  change (1/2 : ℂ) * (Matrix.diagonal (Pi.single (0 : Bit) (1 : ℂ)))
-    (i.2+i.1) (j.2+j.1) = _
-  rcases i with ⟨i,i'⟩
-  rcases j with ⟨j,j'⟩
-  fin_cases i <;> fin_cases i' <;> fin_cases j <;> fin_cases j' <;>
-    norm_num [Matrix.diagonal_apply, Pi.single_apply]
-
-theorem output_entangled : output ∉ separable := by
-  intro hs
-  let v : PairBit → ℂ := fun i => if i = (0,1) then 1 else if i = (1,0) then -1 else 0
-  have h := (separable_ppt hs).re_dotProduct_nonneg v
-  change 0 ≤ Complex.re (∑ i, star (v i) * ∑ j, (discardK PairBit output).val
-    (i.1,j.2) (j.1,i.2) * v j) at h
-  simp_rw [bell_entry] at h
-  norm_num [v, Fintype.sum_prod_type, Fin.sum_univ_two] at h
-
-/-- Excludes products of arbitrary local linear maps, including nonpositive maps. -/
-theorem gate_not_product : ¬ ∃ (f : A →ₗ[ℝ] A) (g : B →ₗ[ℝ] B),
-    ∀ a b, gate (joint a b) = joint (f a) (g b) := by
-  rintro ⟨f,g,h⟩
-  have eq : output = joint (f inputA) (g inputB) := h _ _
-  have ent (i j : Bit) := bell_entry (i,j) (i,j)
-  rw [eq, discard_joint] at ent
-  let X := (discardK Bit (f inputA)).val
-  let Y := (g inputB).val
-  change ∀ i j : Bit, X i i * Y j j = if i = j ∧ i = j then 1/2 else 0 at ent
-  have a := ent 0 0
-  have b := ent 0 1
-  have d := ent 1 1
-  norm_num at a b d
-  rcases b with z | z
-  · rw [z, zero_mul] at a
-    norm_num at a
-  · rw [z, mul_zero] at d
-    norm_num at d
-
-end F12
-end
-end
-
-/- F12.Effects -/
-section
-noncomputable section
-namespace F12
-open Set Matrix
-open scoped TensorProduct Kronecker ComplexOrder Matrix.Norms.L2Operator
-
-def Effects {V : Type*} [AddCommGroup V] [Module ℝ V] (S : Set V) : Set (Module.Dual ℝ V) :=
-  {e | ∀ x ∈ S, e x ∈ Icc 0 1}
-
-theorem kron_effect {X Y : B} (hx : (1-X.val).PosSemidef) (hy : Y.val.PosSemidef)
-    (hy' : (1-Y.val).PosSemidef) : (1-(kron X Y).val).PosSemidef := by
-  have eq : identityHerm - kron X Y =
-      kron (identityHerm-X) Y + kron identityHerm (identityHerm-Y) := by
-    change identityHerm - kronMap X Y = kronMap (identityHerm-X) Y + kronMap identityHerm (identityHerm-Y)
-    have h : kronMap identityHerm identityHerm = (identityHerm : Herm PairBit) :=
-      Subtype.ext (Matrix.one_kronecker_one ..)
-    rw [map_sub, LinearMap.sub_apply, map_sub, h]
-    abel
-  change (identityHerm - kron X Y : Herm PairBit).val.PosSemidef
-  rw [eq]
-  exact (hx.kronecker hy).add ((Matrix.PosSemidef.one : (1 : Mat Bit).PosSemidef).kronecker hy')
-
-theorem productEffect_born {k : K} {e : Module.Dual ℝ A} {f : Module.Dual ℝ B}
-    {X Y : B} (hx : pairing X = e.comp (TensorProduct.mk ℝ K B k)) (hy : pairing Y = f)
-    (D : Herm PairBit) : productEffect e f (k ⊗ₜ[ℝ] D) = pairing (kron X Y) D := by
-  obtain ⟨z,rfl⟩ := kronEquiv.surjective D
-  induction z using TensorProduct.inductionOn with
-  | tmul a b =>
-    change productEffect e f (k ⊗ₜ[ℝ] kron a b) = _
-    rw [← joint_product, productEffect_joint, kronEquiv_tmul, pairing_kron, hx, hy]
-    rfl
-  | add a b ha hb => simp only [map_add, TensorProduct.tmul_add, ha, hb]
-
-theorem all_product_effects {e : Module.Dual ℝ A} {f : Module.Dual ℝ B}
-    (he : e ∈ Effects statesA) (hf : f ∈ Effects statesB) : productEffect e f ∈ Effects statesAB := by
-  obtain ⟨Y,hy,hy',hfy⟩ := quantum_effect_representation f hf
-  apply convexHull_min _ ((convex_Icc 0 1).linear_preimage (productEffect e f))
-  rintro _ ⟨k,hk,D,hD,rfl⟩
-  let slice := e.comp (TensorProduct.mk ℝ K B k)
-  obtain ⟨X,hx,hx',hfx⟩ := quantum_effect_representation slice
-    (fun x h => he _ (product_mem hk h))
-  change productEffect e f (k ⊗ₜ[ℝ] D) ∈ Icc 0 1
-  rw [productEffect_born hfx hfy]
-  refine ⟨pairing_positive (hx.kronecker hy) hD.1, ?_⟩
-  have h := pairing_positive (X := identityHerm - kron X Y) (D := D) (kron_effect hx' hy hy') hD.1
-  rw [map_sub,LinearMap.sub_apply,pairing_id] at h
-  have m : traceForm PairBit D = 1 := by change D.val.trace.re = 1; rw [hD.2]; rfl
+  · exact aestronglyMeasurable_const
+  · simpa using
+      (locallyIntegrable_zero :
+        LocallyIntegrable (fun _ : Position => (0 : ℝ)) volume)
+
+/-- Exact energy expression, specialized only to the allowed choices q=N, A=0,
+    and equal positive nuclear charges. -/
+def NegativeEnergyAt (α : ℝ) (N M : ℕ) : Prop :=
+  ∃ (R : Fin M → Position) (ψ : WaveFunction N N),
+    Function.Injective R ∧
+    MemLp ψ 2 volume ∧ antisymmetric ψ ∧
+    (∀ i, magneticKineticEnergy 0 i ψ < ⊤) ∧
+    Integrable (coulombIntegrand R (equalCharges N M) ψ) volume ∧
+    (∑ i : Fin N, (magneticKineticEnergy 0 i ψ).toReal) +
+      α * (∫ x, coulombIntegrand R (equalCharges N M) ψ x) < 0
+
+/-- The analytic existence statement still to be proved in Lean.
+    It is a proposition, not an axiom or an established theorem. -/
+def UniformDiscreteCollapse : Prop :=
+  ∀ α : ℝ, 0 < α →
+    ∃ N : ℕ, 0 < N ∧ ∀ M : ℕ, 0 < M → NegativeEnergyAt α N M
+
+/-- Logical reduction: the finite-system construction refutes the exact
+    official proposition. This is conditional, not the final solution. -/
+theorem refute_of_uniform_discrete_collapse
+    (hCollapse : UniformDiscreteCollapse) : ¬ StabilityClaim := by
+  rintro ⟨c₀, c₁, hc₀, hc₁, hStable⟩
+  have hα : 0 < c₀ / 2 := by linarith
+  have hα₀ : c₀ / 2 < c₀ := by linarith
+  obtain ⟨N, hN, hAllM⟩ := hCollapse (c₀ / 2) hα
+  obtain ⟨M, hM, hZ⟩ := equal_charge_bounds N N hN (c₀ / 2) c₁ hα hc₁
+  obtain ⟨R, ψ, hR, hLp, hAnti, hK, hV, hNeg⟩ := hAllM M hM
+  have hNonneg :=
+    hStable N M N hN hM hN (c₀ / 2) R (equalCharges N M) 0
+      hα hα₀ hR zero_vector_potential hZ ψ hLp hAnti hK hV
+  exact (not_lt_of_ge hNonneg) hNeg
+
+/-- Scalar minimization identity for the official resolvent-form kinetic bound. -/
+theorem scalar_trial_identity (t Q : ℝ) (ht : 0 < t) (hQ : 0 ≤ Q) :
+    (1 - t^2 / (t^2 + Q))^2 +
+      (t^2)⁻¹ * (t^2 / (t^2 + Q))^2 * Q = Q / (t^2 + Q) := by
+  have ht2 : 0 < t^2 := pow_pos ht 2
+  have hd : 0 < t^2 + Q := add_pos_of_pos_of_nonneg ht2 hQ
+  field_simp [ne_of_gt ht, ne_of_gt ht2, ne_of_gt hd] <;> ring
+
+/-- The signed exchange/pair coefficient for amplitude a=1/2. -/
+theorem pair_coefficient_value :
+    (Real.sqrt 2 * (1/2 : ℝ) - 2 * (1/2 : ℝ)^2) /
+      (1 + (1/2 : ℝ)^2) = 2 * (Real.sqrt 2 - 1) / 5 := by
+  ring
+
+theorem pair_coefficient_positive : 0 < 2 * (Real.sqrt 2 - 1) / 5 := by
+  have hs : 0 ≤ Real.sqrt (2 : ℝ) := Real.sqrt_nonneg _
+  have hsq : (Real.sqrt (2 : ℝ))^2 = 2 := Real.sq_sqrt (by norm_num)
+  have hgt : 1 < Real.sqrt (2 : ℝ) := by
+    by_contra! h
+    have hprod := mul_nonneg (sub_nonneg.mpr h)
+      (add_nonneg (by norm_num : 0 ≤ (1 : ℝ)) hs)
+    nlinarith
   linarith
 
-theorem effects_span {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] [FiniteDimensional ℝ V]
-    {S : Set V} (hc : IsCompact S) (hne : S.Nonempty) (u : Module.Dual ℝ V)
-    (hu : ∀ x ∈ S, u x = 1) : Submodule.span ℝ (Effects S) = ⊤ := by
-  rw [eq_top_iff]
-  intro f _
-  obtain ⟨z,hz,hm⟩ := hc.exists_isMaxOn hne f.continuous_of_finiteDimensional.abs.continuousOn
-  let c := |f z| + 1
-  have hc' : 0 < c := by dsimp [c]; positivity
-  let g := (2*c)⁻¹ • (f + c • u)
-  have hg : g ∈ Effects S := by
-    intro x hx
-    have bound : |f x| ≤ |f z| := hm hx
-    have h := abs_le.mp bound
-    change (2*c)⁻¹ * (f x + c * u x) ∈ Icc 0 1
-    rw [hu x hx, mul_one, ← div_eq_inv_mul]
-    constructor
-    · apply div_nonneg _ (by positivity)
-      dsimp [c]; linarith [h.1]
-    · apply (div_le_iff₀ (by positivity)).mpr
-      dsimp [c]; linarith [h.2]
-  have h1 : u ∈ Effects S := fun x hx => by rw [hu x hx]; exact ⟨zero_le_one, le_rfl⟩
-  have eq : f = (2*c) • g - c • u := by
-    dsimp [g]; rw [smul_smul, mul_inv_cancel₀ (by positivity), one_smul]; abel
-  rw [eq]
-  exact Submodule.sub_mem _ (Submodule.smul_mem _ _ (Submodule.subset_span hg))
-    (Submodule.smul_mem _ _ (Submodule.subset_span h1))
+end PC000597
 
-theorem product_effects_span :
-    Submodule.span ℝ (image2 productEffect (Effects statesA) (Effects statesB)) = ⊤ := by
-  have a := effects_span statesA_compact ⟨inputA, inputA_mem⟩ (mass Bit) (fun _ => mass_one)
-  have b := effects_span (density_compact (ι := Bit)) ⟨basisState 0,basisState_mem _⟩ (traceForm Bit)
-    (fun D h => by change D.val.trace.re = 1; rw [h.2]; rfl)
-  let tm := TensorProduct.mk ℝ (Module.Dual ℝ A) (Module.Dual ℝ B)
-  let L := (TensorProduct.dualDistribEquiv ℝ A B).trans jointEquiv.symm.dualMap
-  have spanT : Submodule.span ℝ (image2 (fun e f => tm e f) (Effects statesA) (Effects statesB)) = ⊤ := by
-    rw [← Submodule.map₂_span_span, a, show Submodule.span ℝ (Effects statesB) = ⊤ from b]
-    exact TensorProduct.map₂_mk_top_top_eq_top ..
-  have ev (e : Module.Dual ℝ A) (f : Module.Dual ℝ B) :
-      L (tm e f) = productEffect e f := by
-    apply LinearMap.ext
-    intro w
-    obtain ⟨v,rfl⟩ := jointEquiv.surjective w
-    change (TensorProduct.dualDistribEquiv ℝ A B (e ⊗ₜ[ℝ] f)) (jointEquiv.symm (jointEquiv v)) =
-      tensorEffect e f (jointEquiv.symm (jointEquiv v))
-    rw [jointEquiv.symm_apply_apply]
-    induction v using TensorProduct.inductionOn with
-    | tmul a b => simp [mul_comm]
-    | add a b ha hb => simp [ha,hb]
-  have img : L '' (image2 (fun e f => tm e f) (Effects statesA) (Effects statesB)) =
-      image2 productEffect (Effects statesA) (Effects statesB) := by
-    ext v
-    constructor
-    · rintro ⟨_,⟨e,he,f,hf,rfl⟩,rfl⟩
-      exact ⟨e,he,f,hf,(ev e f).symm⟩
-    · rintro ⟨e,he,f,hf,rfl⟩
-      exact ⟨_,⟨e,he,f,hf,rfl⟩,ev e f⟩
-  rw [← img]
-  change Submodule.span ℝ (L.toLinearMap '' _) = ⊤
-  rw [← Submodule.map_span, spanT, Submodule.map_top]
-  exact LinearMap.range_eq_top.mpr L.surjective
+#print axioms PC000597.equal_charge_bounds
+#print axioms PC000597.zero_vector_potential
+#print axioms PC000597.refute_of_uniform_discrete_collapse
+#print axioms PC000597.scalar_trial_identity
+#print axioms PC000597.pair_coefficient_value
+#print axioms PC000597.pair_coefficient_positive
 
-end F12
-end
-end
+namespace PC000597
 
-/- PC289.Coordinates -/
-section
-noncomputable section
-namespace PC289Proof
-open PC000289 Matrix Set
-open scoped TensorProduct Kronecker Matrix.Norms.L2Operator
+/-- The sign of an injective spin assignment, extended by zero on repeated
+    spin labels. Normalization is not required by the official proposition. -/
+def spinSign {N : ℕ} (s : SpinConfiguration N N) : ℂ := by
+  classical
+  exact if h : Function.Bijective s then
+    (↑(Equiv.Perm.sign (Equiv.ofBijective s h) : ℤ) : ℂ)
+  else 0
 
-abbrev Coord := Fin (3 + 1)
-def qubitBasis : Module.Basis Coord ℝ F12.B :=
-  Module.finBasisOfFinrankEq ℝ F12.B F12.dimensions.2.1
-def localChart := qubitBasis.equivFun.symm
-def tensorBasis := qubitBasis.tensorProduct qubitBasis
-def jointChart := tensorBasis.equivFun.symm.trans F12.kronEquiv
-
-theorem chart_product (x y : Vec Coord) :
-    jointChart (productState x y) = F12.kron (localChart x) (localChart y) := by
-  rw [← F12.kronEquiv_tmul]
-  apply congrArg F12.kronEquiv
-  apply tensorBasis.equivFun.injective
-  funext ⟨i,j⟩
-  change tensorBasis.equivFun (tensorBasis.equivFun.symm (productState x y)) (i,j) = _
-  rw [LinearEquiv.apply_symm_apply]
-  change x i * y j = (qubitBasis.tensorProduct qubitBasis).repr
-    (localChart x ⊗ₜ[ℝ] localChart y) (i,j)
-  rw [Module.Basis.tensorProduct_repr_tmul_apply]
-  change x i * y j = qubitBasis.equivFun (qubitBasis.equivFun.symm y) j *
-    qubitBasis.equivFun (qubitBasis.equivFun.symm x) i
-  rw [LinearEquiv.apply_symm_apply, LinearEquiv.apply_symm_apply, mul_comm]
-
-theorem base_affineSpan {V : Type*} [AddCommGroup V] [Module ℝ V] {S : Set V}
-    (u : V →ₗ[ℝ] ℝ) (hne : S.Nonempty) (hspan : Submodule.span ℝ S = ⊤)
-    (hu : ∀ x ∈ S, u x = 1) :
-    (affineSpan ℝ S : Set V) = {x | u x = 1} := by
-  obtain ⟨p,hp⟩ := hne
-  let L := affineSpan ℝ S
-  have hpL : p ∈ L := mem_affineSpan ℝ hp
-  ext x
-  constructor
-  · intro hx
-    let H : AffineSubspace ℝ V := (affineSpan ℝ ({1} : Set ℝ)).comap u.toAffineMap
-    have incl : L ≤ H := affineSpan_le.mpr fun s hs =>
-      mem_affineSpan ℝ (Set.mem_singleton_iff.mpr (hu s hs))
-    exact (AffineSubspace.mem_affineSpan_singleton _ _).mp (incl hx)
-  · intro hx
-    change u x = 1 at hx
-    let proj := (LinearMap.id : V →ₗ[ℝ] V) - u.smulRight p
-    have incl : Submodule.span ℝ S ≤ L.direction.comap proj := by
-      apply Submodule.span_le.mpr
-      intro s hs
-      change s - u s • p ∈ L.direction
-      rw [hu s hs, one_smul]
-      exact L.vsub_mem_direction (mem_affineSpan ℝ hs) hpL
-    rw [hspan] at incl
-    have step := incl (show x ∈ (⊤ : Submodule ℝ V) from trivial)
-    change x - u x • p ∈ L.direction at step
-    rw [hx, one_smul] at step
-    exact (AffineSubspace.vsub_right_mem_direction_iff_mem hpL x).mp step
-
-def inCoordinates {ι τ : Type} [Fintype ι] [Fintype τ] [DecidableEq τ]
-    (e : Vec ι ≃ₗ[ℝ] F12.Herm τ) (g : F12.Herm τ ≃ₗ[ℝ] F12.Herm τ) : Reversible ι :=
-  (e.trans g).trans e.symm
-
-def coordinateUnitaries {ι τ : Type} [Fintype ι] [Fintype τ] [DecidableEq τ]
-    (e : Vec ι ≃ₗ[ℝ] F12.Herm τ) : F12.UGroup τ →* Reversible ι where
-  toFun u := inCoordinates e (F12.unitaryAction u)
-  map_one' := by ext1 x; change e.symm (F12.conjugate 1 (e x)) = x; simp
-  map_mul' u v := by
-    ext1 x
-    change e.symm (F12.conjugate (u*v) (e x)) =
-      e.symm (F12.conjugate u (e (e.symm (F12.conjugate v (e x)))))
-    simp [F12.conjugate_mul]
-
-def densitySystem {ι τ : Type} [Fintype ι] [Fintype τ] [DecidableEq τ] [Nonempty τ]
-    (e : Vec ι ≃ₗ[ℝ] F12.Herm τ) (G : Subgroup (Reversible ι))
-    (hG : ∀ g ∈ G, (fun x => g x) '' (e ⁻¹' F12.density τ) = e ⁻¹' F12.density τ) :
-    StateSpace ι where
-  states := e ⁻¹' F12.density τ
-  unitEffect := (F12.traceForm τ).comp e.toLinearMap
-  nonempty := ⟨_,show e (e.symm (F12.basisState (Classical.arbitrary τ))) ∈ F12.density τ by
-    rw [e.apply_symm_apply]; exact F12.basisState_mem _⟩
-  compact := by
-    rw [← e.image_symm_eq_preimage]
-    exact F12.density_compact.image e.symm.toLinearMap.continuous_of_finiteDimensional
-  convex := F12.density_convex.linear_preimage e.toLinearMap
-  spans := by
-    have hp : (e ⁻¹' F12.density τ).Nonempty :=
-      ⟨_,show e (e.symm (F12.basisState (Classical.arbitrary τ))) ∈ F12.density τ by
-        rw [e.apply_symm_apply]; exact F12.basisState_mem _⟩
-    apply base_affineSpan _ hp
-    · rw [← e.image_symm_eq_preimage]
-      change Submodule.span ℝ (e.symm.toLinearMap '' F12.density τ) = ⊤
-      rw [← Submodule.map_span, F12.density_spans,
-          Submodule.map_top, LinearMap.range_eq_top.mpr e.symm.surjective]
-    · intro x hx
-      change (e x).val.trace.re = 1
-      rw [hx.2]; rfl
-  reversibles := G
-  preserves := hG
-
-def qubitSystem : StateSpace Coord :=
-  densitySystem localChart (coordinateUnitaries localChart).range (by
-    rintro g ⟨u,rfl⟩
-    apply Set.Subset.antisymm
-    · rintro _ ⟨x,hx,rfl⟩
-      change localChart (localChart.symm (F12.conjugate u (localChart x))) ∈ F12.density F12.Bit
-      rw [localChart.apply_symm_apply]
-      exact F12.conjugate_density u hx
-    · intro x hx
-      refine ⟨localChart.symm (F12.conjugate u⁻¹ (localChart x)), ?_, ?_⟩
-      · change localChart (localChart.symm (F12.conjugate u⁻¹ (localChart x))) ∈ F12.density F12.Bit
-        rw [localChart.apply_symm_apply]
-        exact F12.conjugate_density u⁻¹ hx
-      · change localChart.symm (F12.conjugate u (localChart (localChart.symm _))) = x
-        rw [localChart.apply_symm_apply, ← F12.conjugate_mul]; simp)
-
-theorem qubit_compact_group : HasCompactReversibles qubitSystem := by
-  letI := F12.unitary_compact (ι := F12.Bit)
-  let f := fun u : F12.UGroup F12.Bit => matrixOf (coordinateUnitaries localChart u)
-  have eq : matrixOf '' (qubitSystem.reversibles : Set _) = Set.range f := by
-    ext M
-    constructor
-    · rintro ⟨_,⟨u,rfl⟩,rfl⟩; exact ⟨u,rfl⟩
-    · rintro ⟨u,rfl⟩; exact ⟨_,⟨u,rfl⟩,rfl⟩
-  rw [HasCompactReversibles, eq]
-  apply isCompact_range
-  apply continuous_pi
-  intro i
-  apply continuous_pi
-  intro j
-  exact (continuous_apply i).comp (localChart.symm.toLinearMap.continuous_of_finiteDimensional.comp
-    (F12.conjugate_continuous (localChart (Pi.single j 1))))
-
-theorem qubit_pure_transitive : PureStateTransitive qubitSystem := by
-  intro x hx y hy
-  have eq : localChart '' qubitSystem.states = F12.statesB :=
-    Set.image_preimage_eq _ localChart.surjective
-  have lift (z : Vec Coord) (hz : z ∈ qubitSystem.states.extremePoints ℝ) :
-      localChart z ∈ F12.statesB.extremePoints ℝ := by
-    have h := mem_image_of_mem localChart hz
-    rwa [image_extremePoints,eq] at h
-  obtain ⟨u,hu⟩ := F12.qubit_transitive (lift x hx) (lift y hy)
-  refine ⟨_,⟨u,rfl⟩,?_⟩
-  exact localChart.symm_apply_eq.mpr hu
-
-end PC289Proof
-end
-end
-
-/- PC289.Composite -/
-section
-noncomputable section
-namespace PC289Proof
-open PC000289 Set Matrix
-open scoped Kronecker TensorProduct Matrix.Norms.L2Operator
-
-def jointGroup : Subgroup (Reversible (Coord × Coord)) where
-  carrier := {g | ∀ x, jointChart (g x) ∈ F12.density F12.PairBit ↔
-    jointChart x ∈ F12.density F12.PairBit}
-  one_mem' _ := Iff.rfl
-  mul_mem' {g h} hg hh x := (hg (h x)).trans (hh x)
-  inv_mem' {g} hg x := by
-    have h := (hg (g.symm x)).symm
-    simpa using h
-
-def jointSystem : StateSpace (Coord × Coord) := densitySystem jointChart jointGroup (by
-  intro g hg
-  apply Set.Subset.antisymm
-  · rintro _ ⟨x,hx,rfl⟩; exact (hg x).mpr hx
-  · intro x hx
-    exact ⟨g.symm x,(jointGroup.inv_mem hg x).mpr hx,g.apply_symm_apply x⟩)
-
-theorem in_joint (g : F12.Herm F12.PairBit ≃ₗ[ℝ] F12.Herm F12.PairBit)
-    (hg : ∀ z, g z ∈ F12.density F12.PairBit ↔ z ∈ F12.density F12.PairBit) :
-    inCoordinates jointChart g ∈ jointSystem.reversibles := by
-  intro x
-  change jointChart (jointChart.symm (g (jointChart x))) ∈ _ ↔ _
-  rw [jointChart.apply_symm_apply]
-  exact hg _
-
-theorem single_product (i j : Coord) :
-    productState (Pi.single i 1) (Pi.single j 1) =
-      (Pi.single (i,j) 1 : Vec (Coord × Coord)) := by
-  funext ⟨k,l⟩
-  simp only [productState, Pi.single_apply, Prod.mk.injEq]
-  split_ifs <;> simp_all
-
-theorem effect_coordinates (e f : Vec Coord →ₗ[ℝ] ℝ)
-    (L : Vec (Coord × Coord) →ₗ[ℝ] ℝ)
-    (h : ∀ x y, L (productState x y) = e x * f y) (z : Vec (Coord × Coord)) :
-    L z = productEffect e f z := by
-  have expansion := congrArg L ((Pi.basisFun ℝ (Coord × Coord)).sum_repr z)
-  simp only [Pi.basisFun_repr, Pi.basisFun_apply, map_sum, map_smul] at expansion
-  rw [← expansion]
-  unfold productEffect
-  apply Finset.sum_congr rfl
-  rintro ⟨i,j⟩ _
-  rw [← single_product, h]
-  exact mul_comm _ _
-
-theorem trace_kron (x y : F12.B) :
-    F12.traceForm _ (F12.kron x y) = F12.traceForm _ x * F12.traceForm _ y := by
-  change (x.val ⊗ₖ y.val).trace.re = _
-  rw [Matrix.trace_kronecker, ← F12.trace_real x, ← F12.trace_real y]
-  simp
-
-theorem productAction_local (u v : F12.GB) :
-    let g := coordinateUnitaries localChart u
-    let h := coordinateUnitaries localChart v
-    let t := coordinateUnitaries jointChart (F12.tensorUnitary u v)
-    ∀ z, t z = productAction g h z := by
-  dsimp only
-  let g := coordinateUnitaries localChart u
-  let h := coordinateUnitaries localChart v
-  let t := coordinateUnitaries jointChart (F12.tensorUnitary u v)
-  have act (x : Vec (Coord × Coord)) : t x =
-      jointChart.symm (F12.conjugate (F12.tensorUnitary u v) (jointChart x)) := rfl
-  have loc (w : F12.GB) (x : Vec Coord) :
-      localChart (coordinateUnitaries localChart w x) = F12.conjugate w (localChart x) :=
-    localChart.apply_symm_apply _
-  have prod (x y : Vec Coord) : t (productState x y) = productState (g x) (h y) := by
-    apply jointChart.injective
-    rw [act,jointChart.apply_symm_apply, chart_product, chart_product]
-    dsimp only [g,h]
-    rw [loc,loc]
-    apply Subtype.ext
-    change (u.val ⊗ₖ v.val) * ((localChart x).val ⊗ₖ (localChart y).val) * (u.val ⊗ₖ v.val)ᴴ =
-      (u.val * (localChart x).val * u.valᴴ) ⊗ₖ (v.val * (localChart y).val * v.valᴴ)
-    rw [Matrix.conjTranspose_kronecker,
-      ← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul]
-  have eq : t.toLinearMap = (matrixOf g ⊗ₖ matrixOf h).mulVecLin := by
-    apply (Pi.basisFun ℝ (Coord × Coord)).ext
-    rintro ⟨i,j⟩
-    simp only [Pi.basisFun_apply, Matrix.mulVecLin_apply, Matrix.mulVec_single_one]
-    change t (Pi.single (i,j) 1) = _
-    rw [← single_product,prod]
-    rfl
-  exact fun z => DFunLike.congr_fun eq z
-
-def qubitComposite : Composite qubitSystem qubitSystem where
-  joint := jointSystem
-  unit_agrees := by
-    apply effect_coordinates
-    intro x y
-    change F12.traceForm _ (jointChart _) = _
-    rw [chart_product,trace_kron]; rfl
-  product_states := by
-    intro x hx y hy
-    change jointChart (productState x y) ∈ F12.density F12.PairBit
-    rw [chart_product]
-    exact ⟨hx.1.kronecker hy.1, by
-      change ((localChart x).val ⊗ₖ (localChart y).val).trace = 1
-      rw [Matrix.trace_kronecker,hx.2,hy.2,one_mul]⟩
-  product_effects := by
-    intro e f he hf z hz
-    have represent (a : Vec Coord →ₗ[ℝ] ℝ) (ha : IsLocalEffect qubitSystem a) :=
-      F12.quantum_effect_representation (a.comp localChart.symm.toLinearMap)
-        (fun x hx => ha (localChart.symm x) (by
-          change localChart (localChart.symm x) ∈ F12.density F12.Bit
-          rwa [localChart.apply_symm_apply]))
-    obtain ⟨X,hX,hX',heq⟩ := represent e he
-    obtain ⟨Y,hY,hY',hfq⟩ := represent f hf
-    let L := (F12.pairing (F12.kron X Y)).comp jointChart.toLinearMap
-    have eq : L z = productEffect e f z := by
-      apply effect_coordinates
-      intro x y
-      change F12.pairing _ (jointChart _) = _
-      rw [chart_product,F12.pairing_kron,heq,hfq]
-      simp
-    rw [← eq]
-    refine ⟨F12.pairing_positive (hX.kronecker hY) hz.1,?_⟩
-    have hp := F12.pairing_positive (X := F12.identityHerm-F12.kron X Y)
-      (D := jointChart z) (F12.kron_effect hX' hY hY') hz.1
-    rw [map_sub,LinearMap.sub_apply,F12.pairing_id] at hp
-    change (jointChart z).val.trace.re - L z ≥ 0 at hp
-    rw [hz.2] at hp
-    change L z ≤ 1
-    linarith [show (1 : ℂ).re = 1 from rfl]
-  product_reversibles := by
-    rintro _ ⟨u,rfl⟩ _ ⟨v,rfl⟩
-    refine ⟨coordinateUnitaries jointChart (F12.tensorUnitary u v),?_,productAction_local u v⟩
-    apply in_joint
-    intro D
+theorem spinSign_comp {N : ℕ} (s : SpinConfiguration N N)
+    (σ : Equiv.Perm (Fin N)) :
+    spinSign (s ∘ σ) = (↑(σ.sign : ℤ) : ℂ) * spinSign s := by
+  classical
+  have hbij : Function.Bijective (s ∘ σ) ↔ Function.Bijective s := by
     constructor
     · intro h
-      have back := F12.conjugate_density (F12.tensorUnitary u v)⁻¹ h
-      change F12.conjugate _ (F12.conjugate _ D) ∈ _ at back
-      simpa [← F12.conjugate_mul] using back
-    · exact F12.conjugate_density _
+      have hh := h.comp σ.symm.bijective
+      have he : (s ∘ ⇑σ) ∘ ⇑σ.symm = s := by
+        funext i
+        simp [Function.comp_def]
+      simpa only [he] using hh
+    · intro h
+      exact h.comp σ.bijective
+  by_cases hs : Function.Bijective s
+  · have hsc := hbij.mpr hs
+    simp only [spinSign, dif_pos hs, dif_pos hsc]
+    have he : Equiv.ofBijective (s ∘ σ) hsc =
+        Equiv.ofBijective s hs * σ := by
+      ext i
+      rfl
+    rw [he, Equiv.Perm.sign_mul]
+    simp [Units.val_mul, Int.cast_mul, mul_comm]
+  · have hsc : ¬ Function.Bijective (s ∘ σ) :=
+      fun h => hs (hbij.mp h)
+    simp only [spinSign, dif_neg hs, dif_neg hsc, mul_zero]
 
-theorem qubit_correlates : CreatesCorrelations qubitComposite := by
-  refine ⟨inCoordinates jointChart F12.cnotEquiv,?_,localChart.symm F12.plus,?_,
-    localChart.symm F12.inputB,?_,?_⟩
-  · apply in_joint
-    intro z
-    change F12.cnotHerm z ∈ _ ↔ z ∈ _
-    exact ⟨fun h => by simpa using F12.cnot_density h, fun h => F12.cnot_density h⟩
-  · change localChart (localChart.symm F12.plus) ∈ F12.density F12.Bit
-    rw [localChart.apply_symm_apply]; exact F12.plus_mem
-  · change localChart (localChart.symm F12.inputB) ∈ F12.density F12.Bit
-    rw [localChart.apply_symm_apply]; exact F12.inputB_mem
-  · intro x hx y hy eq
-    have q := congrArg jointChart eq
-    change jointChart (jointChart.symm (F12.cnotHerm (jointChart _))) = jointChart _ at q
-    rw [jointChart.apply_symm_apply,chart_product,chart_product,
-      localChart.apply_symm_apply,localChart.apply_symm_apply] at q
-    apply F12.output_entangled
-    rw [F12.output_eq, q]
-    apply subset_convexHull
-    refine ⟨F12.disk0 ⊗ₜ[ℝ] localChart x,F12.product_mem (F12.corner_mem ..) hx,
-      localChart y,hy,?_⟩
-    exact (F12.joint_product ..).symm
+theorem spinSign_id (N : ℕ) :
+    spinSign (fun i : Fin N => i) = 1 := by
+  classical
+  have h : Function.Bijective (fun i : Fin N => i) :=
+    Function.bijective_id
+  have he : Equiv.ofBijective (fun i : Fin N => i) h =
+      (1 : Equiv.Perm (Fin N)) := by
+    ext i
+    rfl
+  simp only [spinSign, dif_pos h]
+  rw [he, Equiv.Perm.sign_one]
+  norm_num
 
-end PC289Proof
-end
-end
+def spinLift {N : ℕ} (φ : Configuration N → ℂ) : WaveFunction N N :=
+  fun x s => φ x * spinSign s
 
-/- PC289.Gates -/
-section
-noncomputable section
-namespace PC289Proof
-open Matrix
-open scoped ComplexOrder Kronecker
-abbrev Q := Fin 2
-abbrev QQ := Q × Q
-abbrev HermitianSpace (n : Type*) := selfAdjoint.submodule ℝ (Matrix n n ℂ)
+/-- Symmetric position dependence becomes exactly the official fermionic
+    antisymmetry, with q=N. -/
+theorem spinLift_antisymmetric {N : ℕ} (φ : Configuration N → ℂ)
+    (hSymm : ∀ (σ : Equiv.Perm (Fin N)) (x : Configuration N),
+      φ (x ∘ σ) = φ x) : antisymmetric (spinLift φ) := by
+  intro σ
+  filter_upwards [] with x
+  intro s
+  change φ (x ∘ σ) * spinSign (s ∘ σ) =
+    (↑(σ.sign : ℤ) : ℂ) * (φ x * spinSign s)
+  rw [hSymm σ x, spinSign_comp]
+  ring
 
-def projector (i : Q) : HermitianSpace Q :=
-  ⟨Matrix.diagonal (Pi.single i 1), by
-    change (Matrix.diagonal (Pi.single i (1 : ℂ))).IsHermitian
-    apply Matrix.isHermitian_diagonal_of_self_adjoint
-    funext j
-    by_cases h : j = i <;> simp [Pi.single_apply,h]⟩
+/-- Every spin-independent potential expectation is multiplied by a
+    state-independent positive factor after the spin lift. -/
+theorem spinLift_density {N : ℕ} (φ : Configuration N → ℂ)
+    (x : Configuration N) :
+    spinDensity (spinLift φ) x =
+      ‖φ x‖^2 * ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 := by
+  unfold spinDensity spinLift
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [norm_mul, mul_pow]
 
-def pauliX : HermitianSpace Q := ⟨!![0,1;1,0], by
-  change (!![0,1;1,0] : Matrix Q Q ℂ)ᴴ = _
-  ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.conjTranspose_apply]⟩
-def pauliY : HermitianSpace Q := ⟨!![0,-Complex.I;Complex.I,0], by
-  change (!![0,-Complex.I;Complex.I,0] : Matrix Q Q ℂ)ᴴ = _
-  ext i j; fin_cases i <;> fin_cases j <;> simp [Matrix.conjTranspose_apply]⟩
-def pauliZ := projector 0 - projector 1
-def pauliI := projector 0 + projector 1
+theorem spin_factor_positive (N : ℕ) :
+    0 < ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 := by
+  classical
+  calc
+    0 < (1 : ℝ) := zero_lt_one
+    _ = ‖spinSign (fun i : Fin N => i)‖^2 := by simp [spinSign_id]
+    _ ≤ ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 :=
+      Finset.single_le_sum (f := fun s : SpinConfiguration N N => ‖spinSign s‖ ^ 2) (fun _ _ => sq_nonneg _)
+        (Finset.mem_univ (fun i : Fin N => i))
 
-def hpTensor (x y : HermitianSpace Q) : HermitianSpace QQ :=
-  ⟨x.val ⊗ₖ y.val, by
-    change (x.val ⊗ₖ y.val)ᴴ = _
-    rw [Matrix.conjTranspose_kronecker,show x.valᴴ=x.val from x.2,show y.valᴴ=y.val from y.2]⟩
+end PC000597
 
-def transposeH (z : HermitianSpace QQ) : HermitianSpace QQ :=
-  ⟨z.valᵀ, (show z.val.IsHermitian from z.2).transpose⟩
+#print axioms PC000597.spinSign_comp
+#print axioms PC000597.spinSign_id
+#print axioms PC000597.spinLift_antisymmetric
+#print axioms PC000597.spinLift_density
+#print axioms PC000597.spin_factor_positive
 
-/-- Rows are the real Bell basis vectors, scaled by sqrt(2). -/
-def rawBell : Matrix QQ QQ ℂ := Matrix.of fun i j =>
-  if j.2 = j.1+i.2 then (if i.1=1 ∧ j.1=1 then -1 else 1) else 0
+namespace PC000597
 
-def inverseBell (z : HermitianSpace QQ) : HermitianSpace QQ :=
-  ⟨(2:ℝ)⁻¹ • (rawBell*z.val*rawBellᴴ), by
-    change ((2:ℝ)⁻¹ • (rawBell*z.val*rawBellᴴ))ᴴ = _
-    simp only [Matrix.conjTranspose_smul, star_trivial, Matrix.conjTranspose_mul,
-      Matrix.conjTranspose_conjTranspose,show z.valᴴ=z.val from z.2,Matrix.mul_assoc]⟩
+/-- The zero test function is admissible on the official smooth compact core. -/
+def zeroTestWaveFunction (N q : ℕ) : TestWaveFunction N q :=
+  ⟨0, contDiff_const, HasCompactSupport.zero⟩
 
-local macro "entries" : tactic => `(tactic|
-  (apply Subtype.ext
-   ext ⟨i,k⟩ ⟨j,l⟩
-   fin_cases i <;> fin_cases k <;> fin_cases j <;> fin_cases l <;>
-    norm_num [inverseBell,transposeH,hpTensor,rawBell,pauliI,pauliZ,projector,pauliX,pauliY,
-      Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,Matrix.kronecker_apply,
-      Matrix.conjTranspose_apply, Matrix.diagonal_apply, Pi.single_apply, Complex.I_mul_I,
-      Complex.real_smul, Matrix.smul_apply, Matrix.transpose_apply]))
+theorem squaredL2Norm_zero (N q : ℕ) :
+    squaredL2Norm (0 : WaveFunction N q) = 0 := by
+  simp [squaredL2Norm, spinDensity]
 
-theorem transpose_XI : transposeH (hpTensor pauliX pauliI) = hpTensor pauliX pauliI := by entries
-theorem transpose_YI : transposeH (hpTensor pauliY pauliI) = -hpTensor pauliY pauliI := by entries
-theorem transpose_ZI : transposeH (hpTensor pauliZ pauliI) = hpTensor pauliZ pauliI := by entries
-set_option maxHeartbeats 2000000 in
-theorem bell_XX : inverseBell (hpTensor pauliX pauliX) = hpTensor pauliZ pauliI := by entries
-set_option maxHeartbeats 2000000 in
-theorem bell_YY : inverseBell (hpTensor pauliY pauliY) = -hpTensor pauliZ pauliZ := by entries
-set_option maxHeartbeats 2000000 in
-theorem bell_ZZ : inverseBell (hpTensor pauliZ pauliZ) = hpTensor pauliI pauliZ := by entries
+theorem zero_magnetic_form {N q : ℕ} (A : Position → Position) (i : Fin N) :
+    magneticLaplacianForm A i (zeroTestWaveFunction N q) = 0 := by
+  unfold magneticLaplacianForm
+  apply Finset.sum_eq_zero
+  intro j _
+  have hz : covariantDerivative A i j (zeroTestWaveFunction N q) =
+      (0 : WaveFunction N q) := by
+    funext x s
+    change -Complex.I *
+        fderiv ℝ (fun _ : Configuration N => (0 : SpinConfiguration N q → ℂ)) x
+          (Pi.single i (EuclideanSpace.single j 1)) s +
+        (↑(A (x i) j) : ℂ) * 0 = 0
+    simp
+  rw [hz, squaredL2Norm_zero]
 
-end PC289Proof
-end
-end
+/-- Pointwise upper bound on the actual official resolvent integrand, using
+    the two admissible competitors 0 and ψ. It avoids a spectral identification
+    of the variational definition. -/
+theorem kinetic_integrand_le_min {N q : ℕ} (A : Position → Position)
+    (i : Fin N) (ψ : TestWaveFunction N q) (t : ℝ) :
+    (⨅ v : TestWaveFunction N q,
+      squaredL2Norm (ψ.1 - v.1) +
+        (ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i v) ≤
+      min (squaredL2Norm ψ.1)
+        ((ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ) := by
+  apply le_min
+  · calc
+      _ ≤ squaredL2Norm (ψ.1 - (zeroTestWaveFunction N q).1) +
+          (ENNReal.ofReal (t ^ 2))⁻¹ *
+            magneticLaplacianForm A i (zeroTestWaveFunction N q) :=
+        iInf_le _ (zeroTestWaveFunction N q)
+      _ = squaredL2Norm ψ.1 := by
+        rw [zero_magnetic_form]
+        simp [zeroTestWaveFunction]
+  · calc
+      _ ≤ squaredL2Norm (ψ.1 - ψ.1) +
+          (ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ :=
+        iInf_le _ ψ
+      _ = _ := by rw [sub_self, squaredL2Norm_zero, zero_add]
 
-/- PC289.PhysicalGates -/
-section
-noncomputable section
-namespace PC289Proof
-open Matrix
-open scoped Matrix.Norms.L2Operator ComplexOrder
+/-- The corresponding integrated upper bound for the unchanged official
+    magnetic kinetic form. The explicit integration is a separate step. -/
+theorem magneticKineticEnergy_le_min_integral {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q) :
+    magneticKineticEnergy A i ψ.1 ≤ ENNReal.ofReal (2 / Real.pi) *
+      (∫⁻ t in Set.Ioi (0 : ℝ), min (squaredL2Norm ψ.1)
+        ((ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ)) := by
+  unfold magneticKineticEnergy
+  exact mul_le_mul' le_rfl
+    (lintegral_mono fun t => kinetic_integrand_le_min A i ψ t)
 
-def transposeLinear : HermitianSpace QQ →ₗ[ℝ] HermitianSpace QQ where
-  toFun := transposeH
-  map_add' _ _ := rfl
-  map_smul' _ _ := rfl
+/-- Negative expectation yields an actual admissible negative-energy point.
+    The a.e. admissibility hypothesis is where nuclear distinctness enters. -/
+theorem exists_negative_on_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (E : Ω → ℝ) (good : Ω → Prop)
+    (hgood : ∀ᵐ x ∂μ, good x) (hneg : (∫ x, E x ∂μ) < 0) :
+    ∃ x, good x ∧ E x < 0 := by
+  by_contra! h
+  have hn : ∀ᵐ x ∂μ, 0 ≤ E x :=
+    hgood.mono fun x hx => h x hx
+  exact (not_lt_of_ge (integral_nonneg_of_ae hn)) hneg
 
-def transposeEquiv : HermitianSpace QQ ≃ₗ[ℝ] HermitianSpace QQ :=
-  LinearEquiv.ofInvolutive transposeLinear (fun _ => Subtype.ext rfl)
+/-- Use the finite-M averaged energy identity (11), once its Fubini and
+    independence calculations have been established. -/
+theorem negative_configuration_of_averaged_energy
+    {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (E : Ω → ℝ) (good : Ω → Prop) (hgood : ∀ᵐ x ∂μ, good x)
+    (α B D : ℝ) (N M : ℕ) (hα : 0 < α) (hM : 0 < M)
+    (hD : 0 ≤ D) (hB : B < 0)
+    (havg : (∫ x, E x ∂μ) = B - α * (N : ℝ)^2 / (2 * (M : ℝ)) * D) :
+    ∃ x, good x ∧ E x < 0 := by
+  apply exists_negative_on_ae μ E good hgood
+  rw [havg]
+  have hm : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
+  have hsub : 0 ≤ α * (N : ℝ)^2 / (2 * (M : ℝ)) * D :=
+    mul_nonneg (div_nonneg (mul_nonneg hα.le (sq_nonneg _))
+      (mul_nonneg (by norm_num) hm.le)) hD
+  linarith
 
-theorem transpose_density (z : HermitianSpace QQ) :
-    transposeEquiv z ∈ F12.density QQ ↔ z ∈ F12.density QQ := by
-  change z.valᵀ.PosSemidef ∧ z.valᵀ.trace = 1 ↔ z.val.PosSemidef ∧ z.val.trace = 1
-  rw [Matrix.trace_transpose]
-  exact and_congr ⟨fun h => h.transpose, fun h => h.transpose⟩ Iff.rfl
+/-- Exact cancellation of the N² condensate/background terms, equation (7). -/
+theorem condensate_background_identity (N m D : ℝ) :
+    D / 2 * ((N-m)*(N-m-1)-2*N*(N-m)+N^2) =
+      D / 2 * (m^2-(N-m)) := by ring
 
-theorem rawBell_orthogonal : rawBell * rawBellᴴ = (2 : ℝ) • (1 : Matrix QQ QQ ℂ) := by
-  ext ⟨i,k⟩ ⟨j,l⟩
-  fin_cases i <;> fin_cases k <;> fin_cases j <;> fin_cases l <;>
-    norm_num [rawBell, Matrix.mul_apply, Fintype.sum_prod_type, Fin.sum_univ_two,
-      Matrix.conjTranspose_apply, Matrix.one_apply, Matrix.smul_apply, Complex.real_smul]
+/-- Large finite subdivision parameter makes the leading energy negative. -/
+theorem choose_subdivision (α β D T D₀ : ℝ)
+    (hα : 0 < α) (hβ : 0 < β) (hD : 0 < D) (hD₀ : 0 ≤ D₀) :
+    ∃ L : ℕ, 0 < L ∧ T - α * (D₀ / 2 + β * (L : ℝ) * D) < 0 := by
+  have hp : 0 < α * β * D := mul_pos (mul_pos hα hβ) hD
+  obtain ⟨L,hL⟩ := exists_nat_gt (max 1 (T / (α * β * D)))
+  have hL1 : (1 : ℝ) < (L : ℝ) := lt_of_le_of_lt (le_max_left _ _) hL
+  have hL2 : T / (α * β * D) < (L : ℝ) :=
+    lt_of_le_of_lt (le_max_right _ _) hL
+  have hLpos : 0 < L := by exact_mod_cast (show (0 : ℝ) < (L : ℝ) by linarith)
+  have ht : T < (L : ℝ) * (α * β * D) := (div_lt_iff₀ hp).mp hL2
+  have hd : 0 ≤ α * (D₀ / 2) := mul_nonneg hα.le (by positivity)
+  refine ⟨L,hLpos,?_⟩
+  nlinarith only [ht,hd]
 
-theorem bell_scale : (Real.sqrt 2)⁻¹ * (Real.sqrt 2)⁻¹ = (2:ℝ)⁻¹ := by
-  rw [← _root_.mul_inv_rev, Real.mul_self_sqrt (by norm_num)]
+/-- Taking N to infinity is only a way to obtain a finite admissible N.
+    No infinite-particle system occurs in the final counterexample. -/
+theorem finite_negative_energy_of_limits (K : ℕ) (α t v : ℝ)
+    (T V : ℕ → ℝ)
+    (hT : Filter.Tendsto T Filter.atTop (𝓝 t))
+    (hV : Filter.Tendsto V Filter.atTop (𝓝 v))
+    (hneg : t + α * v < 0) :
+    ∃ N : ℕ, K ≤ N ∧ 0 < N ∧ T N + α * V N < 0 := by
+  have hlim : Filter.Tendsto (fun n => T n + α * V n) Filter.atTop
+      (𝓝 (t + α * v)) := hT.add (tendsto_const_nhds.mul hV)
+  have he : ∀ᶠ n in Filter.atTop, T n + α * V n < 0 :=
+    (tendsto_order.1 hlim).2 0 hneg
+  obtain ⟨n, hn⟩ := Filter.eventually_atTop.1 he
+  refine ⟨max (max K 1) n, ?_, ?_, hn _ (le_max_right _ _)⟩
+  · exact (le_max_left K 1).trans (le_max_left _ _)
+  · exact Nat.zero_lt_of_lt (lt_of_lt_of_le Nat.zero_lt_one
+      ((le_max_right K 1).trans (le_max_left _ _)))
 
-def bellUnitary : F12.UGroup QQ :=
-  ⟨(Real.sqrt 2)⁻¹ • rawBell, by
-    apply Matrix.mem_unitaryGroup_iff.mpr
-    rw [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_smul, star_trivial,
-      Matrix.smul_mul, Matrix.mul_smul, smul_smul, bell_scale, rawBell_orthogonal,
-      smul_smul, inv_mul_cancel₀ (by norm_num), one_smul]⟩
+end PC000597
 
-theorem bellUnitary_action (z : HermitianSpace QQ) :
-    F12.unitaryAction bellUnitary z = inverseBell z := by
-  apply Subtype.ext
-  change (((Real.sqrt 2)⁻¹ • rawBell) * z.val) * ((Real.sqrt 2)⁻¹ • rawBell)ᴴ = _
-  rw [Matrix.conjTranspose_smul, star_trivial, Matrix.smul_mul, Matrix.smul_mul,
-    Matrix.mul_smul, smul_smul, bell_scale]
-  rfl
+#print axioms PC000597.squaredL2Norm_zero
+#print axioms PC000597.zero_magnetic_form
+#print axioms PC000597.kinetic_integrand_le_min
+#print axioms PC000597.magneticKineticEnergy_le_min_integral
+#print axioms PC000597.exists_negative_on_ae
+#print axioms PC000597.negative_configuration_of_averaged_energy
+#print axioms PC000597.condensate_background_identity
+#print axioms PC000597.choose_subdivision
+#print axioms PC000597.finite_negative_energy_of_limits
 
-end PC289Proof
-end
-end
+namespace PC000597
 
-/- PC289.Trace -/
-section
-namespace PC289Proof
-open Matrix Unitary
-open scoped ComplexOrder Kronecker MatrixOrder Matrix.Norms.L2Operator
-abbrev M (n : Type*) := Matrix n n ℂ
-variable {n m : Type*} [Fintype n] [Fintype m]
+/-- The high-t tail of the resolvent estimate is integrable with unit mass. -/
+theorem inverse_square_tail :
+    (∫⁻ t : ℝ in Set.Ioi 1, (ENNReal.ofReal (t^2))⁻¹) = 1 := by
+  have hInt : IntegrableOn (fun t : ℝ => t ^ (-2 : ℝ))
+      (Set.Ioi (1 : ℝ)) :=
+    integrableOn_Ioi_rpow_of_lt (by norm_num) (by norm_num)
+  have hval : (∫ t : ℝ in Set.Ioi 1, t ^ (-2 : ℝ)) = 1 := by
+    rw [integral_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1)
+      (by norm_num : (0 : ℝ) < 1)]
+    norm_num
+  calc
+    _ = ∫⁻ t : ℝ in Set.Ioi 1, ENNReal.ofReal (t ^ (-2 : ℝ)) := by
+      apply lintegral_congr_ae
+      filter_upwards [ae_restrict_mem (μ := (volume : Measure ℝ))
+        (measurableSet_Ioi : MeasurableSet (Set.Ioi (1 : ℝ)))] with t ht
+      have hp : 0 < t := lt_trans zero_lt_one ht
+      rw [show (-2 : ℝ) = -(2 : ℝ) by norm_num,
+        Real.rpow_neg hp.le, Real.rpow_two,
+        ENNReal.ofReal_inv_of_pos (pow_pos hp 2)]
+    _ = ENNReal.ofReal (∫ t : ℝ in Set.Ioi 1, t ^ (-2 : ℝ)) := by
+      symm
+      apply ofReal_integral_eq_lintegral_ofReal hInt
+      filter_upwards [ae_restrict_mem (μ := (volume : Measure ℝ))
+        (measurableSet_Ioi : MeasurableSet (Set.Ioi (1 : ℝ)))] with t ht
+      exact Real.rpow_nonneg (lt_trans zero_lt_one ht).le _
+    _ = 1 := by rw [hval, ENNReal.ofReal_one]
 
-def triple (x y z : M n) := (x*y*z).trace
+/-- A coarse but sufficient global bound on the official kinetic integral.
+    In contrast to the sharp sqrt estimate, no optimized scalar trial is
+    needed. The bound is linear in the squared norm and derivative energy. -/
+theorem integral_min_le_add (a Q : ℝ≥0∞) :
+    (∫⁻ t : ℝ in Set.Ioi 0, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) ≤ a + Q := by
+  have hu : Set.Ioi (0 : ℝ) = Set.Ioc 0 1 ∪ Set.Ioi 1 := by
+    ext t
+    simp only [Set.mem_Ioi, Set.mem_union, Set.mem_Ioc]
+    constructor
+    · intro ht
+      rcases le_or_gt t 1 with h|h
+      · exact Or.inl ⟨ht,h⟩
+      · exact Or.inr h
+    · rintro (h|h)
+      · exact h.1
+      · exact lt_trans zero_lt_one h
+  have hvol : (volume : Measure ℝ) (Set.Ioc 0 1) = 1 := by
+    rw [Real.volume_Ioc]
+    norm_num
+  have hmeas : Measurable (fun t : ℝ => (ENNReal.ofReal (t^2))⁻¹) := by
+    fun_prop
+  calc
+    _ ≤ (∫⁻ t : ℝ in Set.Ioc 0 1, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) +
+          (∫⁻ t : ℝ in Set.Ioi 1, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) := by
+      rw [hu]
+      exact lintegral_union_le _ _ _
+    _ ≤ (∫⁻ _ : ℝ in Set.Ioc 0 1, a) +
+          (∫⁻ t : ℝ in Set.Ioi 1, (ENNReal.ofReal (t^2))⁻¹ * Q) :=
+      add_le_add (lintegral_mono fun _ => min_le_left _ _)
+        (lintegral_mono fun _ => min_le_right _ _)
+    _ = a + Q := by
+      rw [setLIntegral_const, hvol, mul_one, lintegral_mul_const Q hmeas,
+        inverse_square_tail, one_mul]
 
-theorem triple_kron (x y z : M n) (a b c : M m) :
-    triple (x ⊗ₖ a) (y ⊗ₖ b) (z ⊗ₖ c) = triple x y z * triple a b c := by
-  unfold triple
-  rw [← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul, Matrix.trace_kronecker]
+theorem magneticKineticEnergy_le_linear {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q) :
+    magneticKineticEnergy A i ψ.1 ≤ ENNReal.ofReal (2 / Real.pi) *
+      (squaredL2Norm ψ.1 + magneticLaplacianForm A i ψ) :=
+  (magneticKineticEnergy_le_min_integral A i ψ).trans
+    (mul_le_mul' le_rfl (integral_min_le_add _ _))
 
-theorem triple_conjugate [DecidableEq n] (u : unitary (M n)) (x y z : M n) :
-    triple (u.val*x*u.valᴴ) (u.val*y*u.valᴴ) (u.val*z*u.valᴴ) = triple x y z := by
-  let e := conjStarAlgAut ℝ (M n) u
-  change (e x * e y * e z).trace = _
-  rw [← map_mul, ← map_mul]
-  change (u.val * (x*y*z) * star u.val).trace = _
-  rw [Matrix.trace_mul_cycle, Unitary.coe_star_mul_self, one_mul]
-  rfl
+/-- Finiteness of the actual variational kinetic form follows from the
+    finite norm and the finite derivative form of a smooth trial state. -/
+theorem magneticKineticEnergy_finite_of_form {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q)
+    (hψ : squaredL2Norm ψ.1 < ⊤) (hQ : magneticLaplacianForm A i ψ < ⊤) :
+    magneticKineticEnergy A i ψ.1 < ⊤ := by
+  apply lt_of_le_of_lt (magneticKineticEnergy_le_linear A i ψ)
+  exact ENNReal.mul_lt_top ENNReal.ofReal_lt_top (ENNReal.add_lt_top.mpr ⟨hψ,hQ⟩)
 
-private theorem square_zero {x : M n} (hx : x.IsHermitian) (h : x*x=0) : x=0 :=
-  Matrix.conjTranspose_mul_self_eq_zero.mp (by rwa [hx.eq])
+/-- Normalization partition function for the paired occupation coefficients.
+    A subset S has weight x^|S|. -/
+theorem pair_partition_function {ι : Type*} (s : Finset ι) (x : ℝ) :
+    ∑ S ∈ s.powerset, x^S.card = (1+x)^s.card := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | @insert j s hj ih =>
+    rw [Finset.sum_powerset_insert hj, Finset.card_insert_of_notMem hj, pow_succ]
+    have hsum : (∑ S ∈ s.powerset, x^(insert j S).card) =
+        x * ∑ S ∈ s.powerset, x^S.card := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro S hS
+      have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+      rw [Finset.card_insert_of_notMem hnot, pow_succ, mul_comm]
+    rw [hsum, ih]
+    ring
 
-/-- The square of a nonzero difference has nonzero trace against the sum of
-its two positive parts. No commutativity of those parts is required. -/
-theorem weighted_nonzero {p q : M n} (hp : p.PosSemidef) (hq : q.PosSemidef)
-    (h : p ≠ q) : triple (p-q) (p-q) (p+q) ≠ 0 := by
-  let d := p-q
-  have hd : d.IsHermitian := hp.isHermitian.sub hq.isHermitian
-  have pos (r : M n) (hr : r.PosSemidef) : (d*r*d).PosSemidef := by
-    simpa only [hd.eq] using hr.mul_mul_conjTranspose_same d
-  intro hz
-  change (d*d*(p+q)).trace = 0 at hz
-  rw [Matrix.trace_mul_cycle, Matrix.trace_mul_cycle, mul_add, add_mul,
-    Matrix.trace_add] at hz
-  have pp := pos p hp
-  have pq := pos q hq
-  have hzero := add_eq_zero_iff_of_nonneg pp.trace_nonneg pq.trace_nonneg |>.mp hz
-  have e1 := pp.trace_eq_zero_iff.mp hzero.1
-  have e2 := pq.trace_eq_zero_iff.mp hzero.2
-  have cube : d*d*d=0 := by
+/-- Product weight sum of the paired trial state is exactly one.
+    We normalize squared amplitudes using (1+a²)^|s|. -/
+theorem pair_probability_normalized {ι : Type*} (s : Finset ι) (a : ℝ) :
+    ∑ S ∈ s.powerset, (a^2)^S.card / (1+a^2)^s.card = 1 := by
+  rw [← Finset.sum_div, pair_partition_function]
+  exact div_self (ne_of_gt (pow_pos (by positivity) _))
+
+/-- Inserting the distinguished excited mode multiplies its occupation
+    probability weight by a². This is the exact Bernoulli marginal sum. -/
+theorem pair_insert_weight {ι : Type*} [DecidableEq ι]
+    (s : Finset ι) (j : ι) (hj : j ∉ s) (a : ℝ) :
+    (∑ S ∈ s.powerset, (a^2)^(insert j S).card /
+      (1+a^2)^(insert j s).card) = a^2 / (1+a^2) := by
+  have he : (∑ S ∈ s.powerset, (a^2)^(insert j S).card) =
+      a^2 * (1+a^2)^s.card := by
+    rw [← pair_partition_function s (a^2), Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    rw [Finset.card_insert_of_notMem hnot, pow_succ, mul_comm]
+  rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
+  have h : 0 < 1+a^2 := by positivity
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)] <;> simp only [pow_succ] <;> ring
+
+/-- Unnormalized adjacent-pair amplitude product, with the denominator
+    coming from the two square-root normalization factors in (2).
+    This yields the exact coefficient -a/(1+a²) in equation (8). -/
+theorem pair_adjacent_amplitude_sum {ι : Type*} [DecidableEq ι]
+    (s : Finset ι) (j : ι) (hj : j ∉ s) (a : ℝ) :
+    (∑ S ∈ s.powerset, (-a)^(insert j S).card * (-a)^S.card /
+      (1+a^2)^(insert j s).card) = -a / (1+a^2) := by
+  have he : (∑ S ∈ s.powerset, (-a)^(insert j S).card * (-a)^S.card) =
+      -a * (1+a^2)^s.card := by
+    rw [← pair_partition_function s (a^2), Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    rw [Finset.card_insert_of_notMem hnot, pow_succ]
+    have hsq : (-a)^S.card * (-a)^S.card = (a^2)^S.card := by
+      rw [← mul_pow]
+      congr 1
+      ring
     calc
-      _ = d*(p-q)*d := rfl
-      _ = 0 := by rw [mul_sub d p q, sub_mul (d*p) (d*q) d,e1,e2,sub_self]
-  have fourth : (d*d)*(d*d)=0 := by rw [← Matrix.mul_assoc,cube,zero_mul]
-  have hs : (d*d).IsHermitian := by change (d*d)ᴴ = _; rw [Matrix.conjTranspose_mul,hd.eq]
-  exact h (sub_eq_zero.mp (square_zero hd (square_zero hs fourth)))
+      (-a)^S.card * (-a) * (-a)^S.card =
+          -a * ((-a)^S.card * (-a)^S.card) := by ring
+      _ = _ := by rw [hsq]
+  rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
+  have h : 0 < 1+a^2 := by positivity
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)] <;> simp only [pow_succ] <;> ring
 
-/-- Algebraic obstruction, expressed solely in images of Pauli coordinates.
-The two equalities say that the same ordered trace is invariant under full
-transpose and under inverse Bell-basis conjugation. -/
-theorem pauli_obstruction {p q x y : M n} {r s u v : M m}
-    (hp : p.PosSemidef) (hq : q.PosSemidef) (hr : r.PosSemidef) (hs : s.PosSemidef)
-    (ha : p ≠ q) (hb : r ≠ s) (hn : r+s ≠ 0)
-    (transposeIdentity : triple (x ⊗ₖ (r+s)) (y ⊗ₖ (r+s)) ((p-q) ⊗ₖ (r+s)) = 0)
-    (bellIdentity : triple (x ⊗ₖ u) (y ⊗ₖ v) ((p-q) ⊗ₖ (r-s)) =
-      -triple ((p-q) ⊗ₖ (r+s)) ((p-q) ⊗ₖ (r-s)) ((p+q) ⊗ₖ (r-s))) : False := by
-  rw [triple_kron] at transposeIdentity
-  have nonzero : triple (r+s) (r+s) (r+s) ≠ 0 := by
-    simpa using weighted_nonzero (hr.add hs) (Matrix.PosSemidef.zero : (0 : M m).PosSemidef) hn
-  have zero := (mul_eq_zero.mp transposeIdentity).resolve_right nonzero
-  rw [triple_kron,zero,zero_mul,triple_kron] at bellIdentity
-  have cyclic : triple (r+s) (r-s) (r-s) = triple (r-s) (r-s) (r+s) := by
-    unfold triple
-    exact (Matrix.trace_mul_cycle (r-s) (r-s) (r+s)).symm
-  rw [cyclic] at bellIdentity
-  exact (mul_ne_zero (weighted_nonzero hp hq ha) (weighted_nonzero hr hs hb))
-    (neg_eq_zero.mp bellIdentity.symm)
+end PC000597
 
-end PC289Proof
-end
+#print axioms PC000597.inverse_square_tail
+#print axioms PC000597.integral_min_le_add
+#print axioms PC000597.magneticKineticEnergy_le_linear
+#print axioms PC000597.magneticKineticEnergy_finite_of_form
+#print axioms PC000597.pair_partition_function
+#print axioms PC000597.pair_probability_normalized
+#print axioms PC000597.pair_insert_weight
+#print axioms PC000597.pair_adjacent_amplitude_sum
 
-/- PC289.NoSimulation -/
-section
-noncomputable section
-namespace PC289Proof
-open Matrix
-open scoped ComplexOrder Kronecker MatrixOrder
+namespace PC000597
 
-theorem projector_density (i : Q) : (projector i).val.PosSemidef ∧ (projector i).val.trace=1 := by
-  constructor
-  · apply Matrix.PosSemidef.diagonal
-    intro j
-    by_cases h : j=i <;> simp [Pi.single_apply,h]
-  · simp [projector, Matrix.trace_diagonal, Pi.single_apply]
+open ProbabilityTheory
 
-theorem projector_ne : projector 0 ≠ projector 1 := by
-  intro h
-  have hh := congrArg (fun p : HermitianSpace Q => p.val 0 0) h
-  norm_num [projector, Matrix.diagonal_apply, Pi.single_apply] at hh
+/-- Independent sampling of M nuclei from a probability law on R³. -/
+def nuclearLaw (M : ℕ) (ν : Measure Position) :
+    Measure (Fin M → Position) :=
+  Measure.pi (fun _ : Fin M => ν)
 
-def RepresentsGate {n : Type*} [Fintype n] [DecidableEq n]
-    (c : HermitianSpace QQ →ₗ[ℝ] M n) (gate : HermitianSpace QQ → HermitianSpace QQ) : Prop :=
-  ∃ u : unitary (M n), ∀ w, c (gate w) = u.val * c w * u.valᴴ
+instance nuclearLaw_isProbability (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] : IsProbabilityMeasure (nuclearLaw M ν) := by
+  unfold nuclearLaw
+  infer_instance
 
-theorem RepresentsGate.invariant {n : Type*} [Fintype n] [DecidableEq n]
-    {c : HermitianSpace QQ →ₗ[ℝ] M n} {gate : HermitianSpace QQ → HermitianSpace QQ}
-    (h : RepresentsGate c gate) (x y z : HermitianSpace QQ) :
-    triple (c (gate x)) (c (gate y)) (c (gate z)) = triple (c x) (c y) (c z) := by
-  obtain ⟨u,hu⟩ := h
-  simpa only [hu] using triple_conjugate u (c x) (c y) (c z)
+/-- One-coordinate marginal of the nuclear sampling law. -/
+theorem nuclearLaw_marginal (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) :
+    (nuclearLaw M ν).map (fun R => R a) = ν := by
+  exact (measurePreserving_eval (fun _ : Fin M => ν) a).map_eq
 
-theorem no_matrix_simulation {n m : Type*} [Fintype n] [Fintype m] [DecidableEq n] [DecidableEq m]
-    (a : HermitianSpace Q →ₗ[ℝ] M n) (b : HermitianSpace Q →ₗ[ℝ] M m)
-    (c : HermitianSpace QQ →ₗ[ℝ] M (n × m))
-    (ha : Function.Injective a) (hb : Function.Injective b)
-    (hpa : ∀ i, (a (projector i)).PosSemidef) (hpb : ∀ i, (b (projector i)).PosSemidef)
-    (htb : (b (projector 0)).trace=1 ∧ (b (projector 1)).trace=1)
-    (prod : ∀ x y, c (hpTensor x y) = a x ⊗ₖ b y)
-    (ht : RepresentsGate c transposeH) (hv : RepresentsGate c inverseBell) : False := by
-  have hsum : b (projector 0) + b (projector 1) ≠ 0 := by
-    intro h
-    have eq := congrArg Matrix.trace h
-    rw [Matrix.trace_add, htb.1, htb.2, Matrix.trace_zero] at eq
-    norm_num at eq
-  apply pauli_obstruction (x := a pauliX) (y := a pauliY) (u := b pauliX) (v := b pauliY)
-    (hpa 0) (hpa 1) (hpb 0) (hpb 1) (fun h => projector_ne (ha h))
-    (fun h => projector_ne (hb h)) hsum
-  · have h := ht.invariant (hpTensor pauliX pauliI) (hpTensor pauliY pauliI) (hpTensor pauliZ pauliI)
-    rw [transpose_XI, transpose_YI, transpose_ZI, map_neg] at h
-    simp only [prod,pauliZ,pauliI,map_add,map_sub] at h
-    unfold triple at h ⊢
-    rw [mul_neg, neg_mul, Matrix.trace_neg] at h
-    linear_combination -(1/2 : ℂ) * h
-  · have h := hv.invariant (hpTensor pauliX pauliX) (hpTensor pauliY pauliY) (hpTensor pauliZ pauliZ)
-    rw [bell_XX,bell_YY,bell_ZZ,map_neg] at h
-    simp only [prod,pauliZ,pauliI,map_add,map_sub] at h
-    unfold triple at h ⊢
-    rw [mul_neg,neg_mul,Matrix.trace_neg] at h
-    exact h.symm
+/-- Distinct coordinates have the actual product marginal, not merely
+    matching first and second moments. -/
+theorem nuclearLaw_pair_marginal (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b) :
+    (nuclearLaw M ν).map (fun R => (R a,R b)) = ν.prod ν := by
+  have hInd : iIndepFun
+      (fun (i : Fin M) (R : Fin M → Position) => R i) (nuclearLaw M ν) := by
+    unfold nuclearLaw
+    exact iIndepFun_pi (X := fun _ : Fin M => id)
+      (fun _ => aemeasurable_id)
+  have ha : AEMeasurable (fun R : Fin M → Position => R a)
+      (nuclearLaw M ν) := (measurable_pi_apply a).aemeasurable
+  have hb : AEMeasurable (fun R : Fin M → Position => R b)
+      (nuclearLaw M ν) := (measurable_pi_apply b).aemeasurable
+  rw [(hInd.indepFun hab).map_prod_eq_prod_map_map ha hb,
+    nuclearLaw_marginal, nuclearLaw_marginal]
 
-end PC289Proof
-end
-end
+/-- With an atomless nuclear sampling law, every finite list of sampled
+    positions is pairwise distinct almost surely. -/
+theorem nuclearLaw_ae_injective (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] [NullSingletonClass ν] :
+    ∀ᵐ R ∂(nuclearLaw M ν), Function.Injective R := by
+  have hs : MeasurableSet {z : Position × Position | z.1 ≠ z.2} :=
+    (measurableSet_eq_fun measurable_fst measurable_snd).compl
+  have hprod : ∀ᵐ z ∂ν.prod ν, z.1 ≠ z.2 := by
+    apply (Measure.ae_prod_mem_iff_ae_ae_mem hs).2
+    exact Filter.Eventually.of_forall (fun x =>
+      (ν.ae_ne x).mono (fun y hy => Ne.symm hy))
+  have hpair (a b : Fin M) (hab : a ≠ b) :
+      ∀ᵐ R ∂(nuclearLaw M ν), R a ≠ R b := by
+    have hm : Measurable (fun R : Fin M → Position => (R a,R b)) := by
+      fun_prop
+    apply (ae_map_iff hm.aemeasurable hs).1
+    rw [nuclearLaw_pair_marginal M ν a b hab]
+    exact hprod
+  have hall : ∀ᵐ R ∂(nuclearLaw M ν),
+      ∀ a b : Fin M, a ≠ b → R a ≠ R b := by
+    apply Filter.eventually_all.2
+    intro a
+    apply Filter.eventually_all.2
+    intro b
+    by_cases hab : a = b
+    · exact Filter.Eventually.of_forall fun _ h => False.elim (h hab)
+    · exact (hpair a b hab).mono fun _ h _ => h
+  exact hall.mono fun R h a b he =>
+    Classical.byContradiction fun hab => h a b hab he
 
-/- PC289.Counterexample -/
-section
-noncomputable section
-namespace PC289Proof
-open PC000289 Matrix
-open scoped Matrix.Norms.L2Operator Kronecker TensorProduct
+/-- One-nucleus expectation, for any measurable real potential. -/
+theorem nuclearLaw_integral_one (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) (f : Position → ℝ)
+    (hf : Measurable f) :
+    (∫ R, f (R a) ∂(nuclearLaw M ν)) = ∫ x, f x ∂ν := by
+  have hm : Measurable (fun R : Fin M → Position => R a) :=
+    measurable_pi_apply a
+  rw [← integral_map hm.aemeasurable hf.aestronglyMeasurable,
+    nuclearLaw_marginal]
 
-theorem intertwinement_on_span {n : Type} [Fintype n] [DecidableEq n]
-    (ec : QuantumEmbedding qubitComposite.joint n)
-    (g : HermitianSpace QQ ≃ₗ[ℝ] HermitianSpace QQ)
-    (hg : inCoordinates jointChart g ∈ jointSystem.reversibles) :
-    RepresentsGate (ec.map.comp jointChart.symm.toLinearMap) g := by
-  obtain ⟨U,hU,hu⟩ := ec.intertwines _ hg
-  let u : unitary (M n) := ⟨U,hU⟩
-  let c := ec.map.comp jointChart.symm.toLinearMap
-  let C := (Unitary.conjStarAlgAut ℝ (M n) u).toAlgEquiv.toLinearEquiv.toLinearMap
-  have agree : c.comp g.toLinearMap = C.comp c := by
-    apply LinearMap.ext_on F12.density_spans
-    intro z hz
-    have h := hu (jointChart.symm z) (by
-      change jointChart (jointChart.symm z) ∈ F12.density QQ
-      rwa [jointChart.apply_symm_apply])
-    change ec.map (jointChart.symm (g (jointChart (jointChart.symm z)))) = _ at h
-    rw [jointChart.apply_symm_apply] at h
-    exact h
-  exact ⟨u,fun z => DFunLike.congr_fun agree z⟩
+/-- Pair interaction expectation, specializing the preceding law
+    to the inverse-distance kernel gives the required Coulomb integral. -/
+theorem nuclearLaw_integral_pair (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b)
+    (f : Position × Position → ℝ) (hf : Measurable f) :
+    (∫ R, f (R a,R b) ∂(nuclearLaw M ν)) = ∫ z, f z ∂ν.prod ν := by
+  have hm : Measurable (fun R : Fin M → Position => (R a,R b)) := by
+    fun_prop
+  rw [← integral_map hm.aemeasurable hf.aestronglyMeasurable,
+    nuclearLaw_pair_marginal M ν a b hab]
 
-theorem no_quantum_embedding : ¬ EmbedsIntoQuantum qubitComposite := by
-  rintro ⟨n,m,ea,eb,ec,product⟩
-  let a := ea.map.comp localChart.symm.toLinearMap
-  let b := eb.map.comp localChart.symm.toLinearMap
-  let c := ec.map.comp jointChart.symm.toLinearMap
-  have densityA (i : Q) := ea.density (localChart.symm (projector i)) (by
-    change localChart (localChart.symm (projector i)) ∈ F12.density Q
-    rw [localChart.apply_symm_apply]; exact projector_density i)
-  have densityB (i : Q) := eb.density (localChart.symm (projector i)) (by
-    change localChart (localChart.symm (projector i)) ∈ F12.density Q
-    rw [localChart.apply_symm_apply]; exact projector_density i)
-  apply no_matrix_simulation a b c (ea.injective.comp localChart.symm.injective)
-    (eb.injective.comp localChart.symm.injective) (fun i => (densityA i).1)
-    (fun i => (densityB i).1) ⟨(densityB 0).2,(densityB 1).2⟩
-  · let k : M (Fin (n+1)) →ₗ[ℝ] M (Fin (m+1)) →ₗ[ℝ] M (Fin (n+1) × Fin (m+1)) :=
-      Matrix.kroneckerBilinear
-    have h (x y : F12.B) (hx : x ∈ F12.density Q) (hy : y ∈ F12.density Q) :
-        c (F12.kron x y) = k (a x) (b y) := by
-      have h := product (localChart.symm x) (by
-        change localChart (localChart.symm x) ∈ F12.density Q; rwa [localChart.apply_symm_apply])
-        (localChart.symm y) (by
-        change localChart (localChart.symm y) ∈ F12.density Q; rwa [localChart.apply_symm_apply])
-      have eq := chart_product (localChart.symm x) (localChart.symm y)
-      rw [localChart.apply_symm_apply,localChart.apply_symm_apply] at eq
-      change ec.map (jointChart.symm (F12.kron x y)) = _
-      rw [← eq, jointChart.symm_apply_apply]
-      exact h
-    have right (x : F12.B) (hx : x ∈ F12.density Q) :
-        c.comp (F12.kronMap x) = (k (a x)).comp b :=
-      LinearMap.ext_on F12.density_spans (fun y hy => h x y hx hy)
-    intro x y
-    have left : c.comp (F12.kronMap.flip y) = (k.flip (b y)).comp a :=
-      LinearMap.ext_on F12.density_spans (fun z hz => DFunLike.congr_fun (right z hz) y)
-    exact DFunLike.congr_fun left x
-  · exact intertwinement_on_span ec transposeEquiv (in_joint _ transpose_density)
-  · obtain ⟨u,hu⟩ := intertwinement_on_span ec (F12.unitaryAction bellUnitary) (in_joint _ (by
-      intro z
+/-- The missing diagonal term in the discrete nuclear self-energy is
+    exactly N²/(2M), not an asymptotic estimate. -/
+theorem nuclear_self_energy_correction (N M D : ℝ) (hM : 0 < M) :
+    M*(M-1)/2 * (N/M)^2 * D =
+      N^2/2*D - N^2/(2*M)*D := by
+  field_simp [ne_of_gt hM] <;> ring
+
+end PC000597
+
+#print axioms PC000597.nuclearLaw_marginal
+#print axioms PC000597.nuclearLaw_pair_marginal
+#print axioms PC000597.nuclearLaw_ae_injective
+#print axioms PC000597.nuclearLaw_integral_one
+#print axioms PC000597.nuclearLaw_integral_pair
+#print axioms PC000597.nuclear_self_energy_correction
+
+namespace PC000597
+
+/-- Actual spatial tensor wave function, not an abstract vector of occupation
+    coefficients. The orbitals are real; complexification is used at the spin lift. -/
+def orbitalTensor {N : ℕ} {ι : Type*} (u : ι → Position → ℝ)
+    (a : Fin N → ι) (x : Configuration N) : ℝ :=
+  ∏ i, u (a i) (x i)
+
+/-- Exact matrix element of two unsymmetrized spatial product wave functions. -/
+theorem orbitalTensor_overlap {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι) :
+    (∫ x, orbitalTensor u a x * orbitalTensor u b x) =
+      ∏ i, ∫ y, u (a i) y * u (b i) y := by
+  simp_rw [orbitalTensor, ← Finset.prod_mul_distrib]
+  exact integral_fintype_prod_volume_eq_prod
+    (fun (i : Fin N) (y : Position) => u (a i) y * u (b i) y)
+
+/-- When the one-particle orbitals are orthonormal, the actual tensor
+    wave functions have Kronecker-delta Gram matrix. -/
+theorem orbitalTensor_orthonormal {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ)
+    (horth : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (a b : Fin N → ι) :
+    (∫ x, orbitalTensor u a x * orbitalTensor u b x) =
+      if a = b then 1 else 0 := by
+  classical
+  rw [orbitalTensor_overlap]
+  simp_rw [horth]
+  by_cases h : a = b
+  · subst b
+    simp
+  · have hne : ∃ i, a i ≠ b i := by
+      by_contra! hn
+      exact h (funext hn)
+    obtain ⟨i,hi⟩ := hne
+    rw [if_neg h]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)
+
+/-- The product wave functions and their pair overlaps are integrable under
+    the explicit one-body integrability hypotheses. -/
+theorem orbitalTensor_product_integrable {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι)
+    (h : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x => orbitalTensor u a x * orbitalTensor u b x) volume := by
+  simp_rw [orbitalTensor, ← Finset.prod_mul_distrib]
+  exact Integrable.fintype_prod (fun i => h (a i) (b i))
+
+/-- A one-body potential inserted at a specified electron coordinate has a
+    factored matrix element, with no abstract Fock-space assumptions. -/
+theorem orbitalTensor_onebody {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι) (i : Fin N)
+    (V : Position → ℝ) :
+    (∫ x, (V (x i)) * orbitalTensor u a x * orbitalTensor u b x) =
+      ∏ j, ∫ y, (if j = i then V y else 1) * (u (a j) y * u (b j) y) := by
+  let f : (Fin N) → Position → ℝ := fun j y =>
+    (if j = i then V y else 1) * (u (a j) y * u (b j) y)
+  have he (x : Configuration N) :
+      V (x i) * orbitalTensor u a x * orbitalTensor u b x =
+        ∏ j, f j (x j) := by
+    simp only [f, Finset.prod_mul_distrib, orbitalTensor]
+    have hv : (∏ j : Fin N, if j = i then V (x j) else 1) = V (x i) := by
+      classical
+      rw [Finset.prod_eq_single i]
+      · simp
+      · intro j _ hj
+        simp [hj]
+      · simp
+    rw [hv]
+    ring
+  simp_rw [he]
+  exact integral_fintype_prod_volume_eq_prod f
+
+/-- Symmetrized actual tensor wave function. We keep the permutation sum
+    unnormalized until the occupation multiplicity has been calculated. -/
+def symmetrizedTensor {N : ℕ} {ι : Type*} (u : ι → Position → ℝ)
+    (a : Fin N → ι) (x : Configuration N) : ℝ :=
+  ∑ σ : Equiv.Perm (Fin N), ∏ i, u (a i) (x (σ i))
+
+theorem symmetrizedTensor_symmetric {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    symmetrizedTensor u a (x ∘ τ) = symmetrizedTensor u a x := by
+  unfold symmetrizedTensor
+  let F : Equiv.Perm (Fin N) → ℝ :=
+    fun σ => ∏ i, u (a i) (x (σ i))
+  change (∑ σ, F (τ * σ)) = ∑ σ, F σ
+  exact Equiv.sum_comp (Equiv.mulLeft τ) F
+
+/-- Finite superpositions of symmetrized tensors are genuine symmetric
+    spatial wave functions. -/
+def tensorSuperposition {N : ℕ} {ι κ : Type*} (u : ι → Position → ℝ)
+    (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (x : Configuration N) : ℝ :=
+  ∑ j ∈ s, c j * symmetrizedTensor u (a j) x
+
+theorem tensorSuperposition_symmetric {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    tensorSuperposition u s a c (x ∘ τ) = tensorSuperposition u s a c x := by
+  simp only [tensorSuperposition, symmetrizedTensor_symmetric]
+
+/-- The concrete spatial tensor superposition embeds into the official
+    antisymmetric wave-function space. -/
+theorem tensorSuperposition_spin_antisymmetric {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ) :
+    antisymmetric (spinLift (fun x => (tensorSuperposition u s a c x : ℂ))) := by
+  apply spinLift_antisymmetric
+  intro τ x
+  rw [tensorSuperposition_symmetric]
+
+/-- Smoothness of the explicit products, permutation sums and superpositions. -/
+theorem orbitalTensor_contDiff {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (orbitalTensor u a) := by
+  unfold orbitalTensor
+  fun_prop
+
+theorem symmetrizedTensor_contDiff {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (symmetrizedTensor u a) := by
+  unfold symmetrizedTensor
+  fun_prop
+
+theorem tensorSuperposition_contDiff {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (tensorSuperposition u s a c) := by
+  unfold tensorSuperposition
+  have h : ∀ j, ContDiff ℝ ∞ (symmetrizedTensor u (a j)) :=
+    fun j => symmetrizedTensor_contDiff u (a j) hu
+  fun_prop
+
+end PC000597
+
+#print axioms PC000597.orbitalTensor_overlap
+#print axioms PC000597.orbitalTensor_orthonormal
+#print axioms PC000597.orbitalTensor_product_integrable
+#print axioms PC000597.orbitalTensor_onebody
+#print axioms PC000597.symmetrizedTensor_symmetric
+#print axioms PC000597.tensorSuperposition_symmetric
+#print axioms PC000597.tensorSuperposition_spin_antisymmetric
+#print axioms PC000597.orbitalTensor_contDiff
+#print axioms PC000597.symmetrizedTensor_contDiff
+#print axioms PC000597.tensorSuperposition_contDiff
+
+namespace PC000597
+
+/-- The tensor Gram matrix identifies ordinary coefficient vectors with
+    their actual spatial wave functions. We use all distinct assignments
+    rather than summing repeated permutations. -/
+def linearTensor {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (x : Configuration N) : ℝ :=
+  ∑ a : Fin N → ι, c a * orbitalTensor u a x
+
+theorem linearTensor_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (c d : (Fin N → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x, linearTensor u c x * linearTensor u d x) = ∑ a, c a * d a := by
+  classical
+  let f (a b : Fin N → ι) (x : Configuration N) : ℝ :=
+    (c a * d b) * (orbitalTensor u a x * orbitalTensor u b x)
+  have hf (a b : Fin N → ι) : Integrable (f a b) volume :=
+    (orbitalTensor_product_integrable u a b hi).const_mul _
+  have he (x : Configuration N) :
+      linearTensor u c x * linearTensor u d x = ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  calc
+    _ = ∫ x, ∑ a, ∑ b, f a b x := by simp_rw [he]
+    _ = ∑ a, ∫ x, ∑ b, f a b x := by
+      apply integral_finsetSum
+      intro a _
+      exact integrable_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, ∫ x, f a b x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      exact integral_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, (c a * d b) * (if a = b then 1 else 0) := by
+      apply Finset.sum_congr rfl
+      intro a _
+      apply Finset.sum_congr rfl
+      intro b _
+      dsimp [f]
+      rw [integral_const_mul, orbitalTensor_orthonormal u ho]
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro a _
+      rw [Finset.sum_eq_single a]
+      · simp
+      · intro b _ hb
+        simp [Ne.symm hb]
+      · simp
+
+/-- Symmetry follows from permutation-invariance of the finite assignment
+    coefficients, independently of the analytic properties of the orbitals. -/
+theorem linearTensor_symmetric {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (hc : ∀ (a : Fin N → ι) (σ : Equiv.Perm (Fin N)), c (a ∘ σ) = c a)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    linearTensor u c (x ∘ τ) = linearTensor u c x := by
+  classical
+  let e : (Fin N → ι) ≃ (Fin N → ι) :=
+    { toFun := fun a => a ∘ τ.symm
+      invFun := fun a => a ∘ τ
+      left_inv := by intro a; funext i; simp [Function.comp_def]
+      right_inv := by intro a; funext i; simp [Function.comp_def] }
+  have ht (a : Fin N → ι) :
+      orbitalTensor u a (x ∘ τ) = orbitalTensor u (e a) x := by
+    unfold orbitalTensor
+    let F : Fin N → ℝ := fun i => u (a (τ.symm i)) (x i)
+    calc
+      _ = ∏ i, F (τ i) := by simp [F, Function.comp_def]
+      _ = ∏ i, F i := Equiv.prod_comp τ F
+      _ = _ := rfl
+  unfold linearTensor
+  simp_rw [ht]
+  calc
+    _ = ∑ a, c (e a) * orbitalTensor u (e a) x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      rw [show c (e a) = c a from hc a τ.symm]
+    _ = _ := Equiv.sum_comp e (fun a => c a * orbitalTensor u a x)
+
+/-- Count the occupation of each orbital in an assignment. -/
+def occupationCount {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (j : ι) : ℕ :=
+  (Finset.univ.filter (fun i => a i = j)).card
+
+theorem occupationCount_comp {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (σ : Equiv.Perm (Fin N)) (j : ι) :
+    occupationCount (a ∘ σ) j = occupationCount a j := by
+  classical
+  unfold occupationCount
+  -- Use a natural-number cardinality bijection, avoiding coercions in sum_boole.
+  apply Finset.card_bij (fun i _ => σ i)
+  · intro i hi
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hi).2⟩
+  · intro i _ k _ he
+    exact σ.injective he
+  · intro k hk
+    refine ⟨σ.symm k, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, σ.apply_symm_apply k⟩
+    simpa [Function.comp_def] using (Finset.mem_filter.mp hk).2
+
+/-- The coefficient vector for an occupation state, with no repeated
+    assignments. Normalization uses the actual finite number of assignments. -/
+def occupationWeight {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) : ℝ :=
+  if (fun j => occupationCount a j) = n then 1 else 0
+
+theorem occupationWeight_comp {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) (σ : Equiv.Perm (Fin N)) :
+    occupationWeight n (a ∘ σ) = occupationWeight n a := by
+  unfold occupationWeight
+  have he : (fun j => occupationCount (a ∘ σ) j) =
+      (fun j => occupationCount a j) := funext (occupationCount_comp a σ)
+  rw [he]
+
+def occupationMultiplicity {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) : ℝ :=
+  ∑ a : Fin N → ι, occupationWeight n a
+
+def occupationVector {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n : ι → ℕ) (x : Configuration N) : ℝ :=
+  linearTensor u (fun a => occupationWeight n a /
+    Real.sqrt (occupationMultiplicity (N := N) n)) x
+
+theorem occupationVector_symmetric {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n : ι → ℕ)
+    (σ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    occupationVector u n (x ∘ σ) = occupationVector u n x := by
+  unfold occupationVector
+  apply linearTensor_symmetric
+  intro a τ
+  rw [occupationWeight_comp]
+
+/-- An occupied sector represented by at least one assignment has a
+    strictly positive multiplicity, so its square-root normalization is valid. -/
+theorem occupationMultiplicity_pos {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (a : Fin N → ι) (ha : (fun j => occupationCount a j) = n) :
+    0 < occupationMultiplicity (N := N) n := by
+  classical
+  unfold occupationMultiplicity
+  have hw : occupationWeight n a = 1 := by simp [occupationWeight, ha]
+  have hn (b : Fin N → ι) : 0 ≤ occupationWeight n b := by
+    unfold occupationWeight
+    split <;> norm_num
+  exact lt_of_lt_of_le (by rw [hw]; norm_num)
+    (Finset.single_le_sum (fun b _ => hn b) (Finset.mem_univ a))
+
+/-- The normalized occupation vectors have norm one and distinct
+    occupation sectors are orthogonal, as actual configuration-space integrals. -/
+theorem occupationVector_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (n m : ι → ℕ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (hn : 0 < occupationMultiplicity (N := N) n)
+    (hm : 0 < occupationMultiplicity (N := N) m) :
+    (∫ x : Configuration N, occupationVector u n x * occupationVector u m x) =
+      if n = m then 1 else 0 := by
+  classical
+  unfold occupationVector
+  rw [linearTensor_overlap u _ _ hi ho]
+  by_cases he : n = m
+  · subst m
+    rw [if_pos rfl]
+    have hterm (a : Fin N → ι) :
+        (occupationWeight n a / Real.sqrt (occupationMultiplicity (N := N) n)) *
+          (occupationWeight n a / Real.sqrt (occupationMultiplicity (N := N) n)) =
+          occupationWeight n a / occupationMultiplicity (N := N) n := by
+      have hs : Real.sqrt (occupationMultiplicity (N := N) n) ≠ 0 :=
+        ne_of_gt (Real.sqrt_pos.2 hn)
+      rw [div_mul_div_comm, ← pow_two (Real.sqrt (occupationMultiplicity (N := N) n)), Real.sq_sqrt hn.le]
+      by_cases h : (fun j => occupationCount a j) = n <;>
+        simp only [occupationWeight, h, if_true, if_false, one_mul, zero_mul]
+    simp_rw [hterm]
+    rw [← Finset.sum_div]
+    change occupationMultiplicity (N := N) n / occupationMultiplicity (N := N) n = 1
+    exact div_self (ne_of_gt hn)
+  · rw [if_neg he]
+    apply Finset.sum_eq_zero
+    intro a _
+    by_cases h : (fun j => occupationCount a j) = n
+    · have h' : (fun j => occupationCount a j) ≠ m := by
+        intro hh
+        exact he (h.symm.trans hh)
+      have hz : occupationWeight m a = 0 := if_neg h'
+      rw [hz, zero_div, mul_zero]
+    · have hz : occupationWeight n a = 0 := if_neg h
+      rw [hz, zero_div, zero_mul]
+
+end PC000597
+
+#print axioms PC000597.linearTensor_overlap
+#print axioms PC000597.linearTensor_symmetric
+#print axioms PC000597.occupationCount_comp
+#print axioms PC000597.occupationWeight_comp
+#print axioms PC000597.occupationVector_symmetric
+#print axioms PC000597.occupationMultiplicity_pos
+#print axioms PC000597.occupationVector_overlap
+
+namespace PC000597
+
+/-- Fubini factorization for a two-coordinate interaction and arbitrary
+    remaining independent one-coordinate factors. No approximation of the
+    interaction kernel is made in this identity. -/
+theorem pairKernel_product_integral (n : ℕ)
+    (H : Position × Position → ℝ) (g : Fin n → Position → ℝ) :
+    (∫ x : Configuration (n+2),
+      H (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        ∏ i : Fin n, g i (x i.succ.succ)) =
+    (∫ z : Position × Position, H z ∂(volume.prod volume)) *
+      ∏ i : Fin n, ∫ y, g i y := by
+  let e₁ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+2) => Position) 0
+  let e₂ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+1) => Position) 0
+  let e₃ := MeasurableEquiv.prodCongr
+    (MeasurableEquiv.refl Position) e₂
+  have h₁ : MeasurePreserving e₁ :=
+    volume_preserving_piFinSuccAbove _ _
+  have h₂ : MeasurePreserving e₂ :=
+    volume_preserving_piFinSuccAbove _ _
+  have h₃ : MeasurePreserving e₃ :=
+    MeasurePreserving.prod (MeasurePreserving.id volume) h₂
+  let e₄ : (Position × Position) × Configuration n ≃ᵐ
+      Position × (Position × Configuration n) := MeasurableEquiv.prodAssoc
+  have h₄ : MeasurePreserving e₄ :=
+    measurePreserving_prodAssoc volume volume volume
+  calc
+    _ = ∫ z : Position × Configuration (n+1),
+      H (z.1, z.2 0) * ∏ i : Fin n, g i (z.2 i.succ) := by
+        rw [← h₁.symm.integral_comp']
+        simp [e₁, MeasurableEquiv.piFinSuccAbove_symm_apply,
+          Fin.insertNthEquiv, Fin.insertNth_zero, Fin.cons_zero, Fin.cons_succ]
+    _ = ∫ z : Position × (Position × Configuration n),
+      H (z.1, z.2.1) * ∏ i : Fin n, g i (z.2.2 i) := by
+        rw [← h₃.symm.integral_comp']
+        apply integral_congr_ae
+        filter_upwards [] with z
+        change H (z.1, (e₂.symm z.2) 0) * (∏ i : Fin n, g i ((e₂.symm z.2) i.succ)) = _
+        simp [e₂, MeasurableEquiv.piFinSuccAbove_symm_apply,
+          Fin.insertNthEquiv, Fin.insertNth_zero, Fin.cons_zero, Fin.cons_succ]
+    _ = ∫ z : (Position × Position) × Configuration n,
+      H z.1 * ∏ i : Fin n, g i (z.2 i) := by
+        rw [← h₄.integral_comp']
+        rfl
+    _ = (∫ z : Position × Position, H z ∂(volume.prod volume)) *
+        (∫ x : Configuration n, ∏ i : Fin n, g i (x i)) := by
+        exact integral_prod_mul H (fun x : Configuration n => ∏ i, g i (x i))
+    _ = _ := by rw [integral_fintype_prod_volume_eq_prod g]
+
+/-- Actual two-body kernel matrix element of product orbitals. The remaining
+    electron coordinates contribute their one-body overlaps. In particular,
+    take W(x,y)=|x-y|⁻¹ for the official Coulomb interaction. -/
+theorem orbitalTensor_twobody (n : ℕ) {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ) :
+    (∫ x, W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x) =
+    (∫ z : Position × Position,
+      W z * (u (a 0) z.1 * u (b 0) z.1) *
+        (u (a (Fin.succ (0 : Fin (n+1)))) z.2 *
+          u (b (Fin.succ (0 : Fin (n+1)))) z.2) ∂(volume.prod volume)) *
+      ∏ i : Fin n, ∫ y, u (a i.succ.succ) y * u (b i.succ.succ) y := by
+  let H : Position × Position → ℝ := fun z =>
+    W z * (u (a 0) z.1 * u (b 0) z.1) *
+      (u (a (Fin.succ (0 : Fin (n+1)))) z.2 *
+        u (b (Fin.succ (0 : Fin (n+1)))) z.2)
+  let g : Fin n → Position → ℝ :=
+    fun i y => u (a i.succ.succ) y * u (b i.succ.succ) y
+  have he (x : Configuration (n+2)) :
+      W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        orbitalTensor u a x * orbitalTensor u b x =
+      H (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        ∏ i : Fin n, g i (x i.succ.succ) := by
+    unfold orbitalTensor
+    rw [mul_assoc, ← Finset.prod_mul_distrib, Fin.prod_univ_succ, Fin.prod_univ_succ]
+    dsimp [H,g]
+    ring
+  simp_rw [he]
+  exact pairKernel_product_integral n H g
+
+/-- Orthogonality forces all spectator orbital assignments to agree:
+    this is the selection rule behind the two-particle occupation calculation. -/
+theorem orbitalTensor_twobody_selection (n : ℕ) {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (i : Fin n) (hi : a i.succ.succ ≠ b i.succ.succ) :
+    (∫ x, W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x) = 0 := by
+  rw [orbitalTensor_twobody]
+  have hz : (∏ j : Fin n, ∫ y, u (a j.succ.succ) y * u (b j.succ.succ) y) = 0 := by
+    apply Finset.prod_eq_zero (Finset.mem_univ i)
+    rw [ho, if_neg hi]
+  rw [hz, mul_zero]
+
+end PC000597
+
+#print axioms PC000597.pairKernel_product_integral
+#print axioms PC000597.orbitalTensor_twobody
+#print axioms PC000597.orbitalTensor_twobody_selection
+
+namespace PC000597
+
+/-- Finite tensor combinations vanish whenever even one particle lies
+    outside the common compact orbital support. -/
+theorem linearTensor_zero_outside {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (x : Configuration N) (hx : x ∉ Set.univ.pi (fun _ : Fin N => K)) :
+    linearTensor u c x = 0 := by
+  classical
+  have he : ∃ i : Fin N, x i ∉ K := by
+    by_contra! h
+    apply hx
+    exact fun i _ => h i
+  obtain ⟨i,hi⟩ := he
+  unfold linearTensor
+  apply Finset.sum_eq_zero
+  intro a _
+  have hz : orbitalTensor u a x = 0 := by
+    unfold orbitalTensor
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (hu (a i) (x i) hi)
+  rw [hz,mul_zero]
+
+theorem linearTensor_hasCompactSupport {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0) :
+    HasCompactSupport (linearTensor u c) := by
+  apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+  intro x hx
+  exact linearTensor_zero_outside u c K hu x hx
+
+theorem linearTensor_contDiff {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (linearTensor u c) := by
+  have h : ∀ a : Fin N → ι, ContDiff ℝ ∞ (orbitalTensor u a) :=
+    fun a => orbitalTensor_contDiff u a hu
+  unfold linearTensor
+  fun_prop
+
+/-- Smoothness of the spin lift as a map into the finite spin-function space. -/
+theorem spinLift_contDiff {N : ℕ} (φ : Configuration N → ℂ)
+    (hφ : ContDiff ℝ ∞ φ) : ContDiff ℝ ∞ (spinLift φ) := by
+  apply contDiff_pi.2
+  intro s
+  change ContDiff ℝ ∞ (fun x => φ x * spinSign s)
+  fun_prop
+
+/-- The actual antisymmetric tensor state belongs to the official compact
+    smooth core, and hence to the required L² space. -/
+def linearTensor_testWaveFunction {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (hs : ∀ j, ContDiff ℝ ∞ (u j)) : TestWaveFunction N N := by
+  refine ⟨spinLift (fun x => (linearTensor u c x : ℂ)), ?_, ?_⟩
+  · apply spinLift_contDiff
+    have hh := linearTensor_contDiff u c hs
+    exact Complex.ofRealCLM.contDiff.comp hh
+  · apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+    intro x hx
+    have hz := linearTensor_zero_outside u c K hu x hx
+    funext s
+    simp [spinLift,hz]
+
+theorem testWaveFunction_memLp {N q : ℕ} (ψ : TestWaveFunction N q) :
+    MemLp ψ.1 2 volume :=
+  ψ.2.1.continuous.memLp_of_hasCompactSupport ψ.2.2
+
+theorem linearTensor_testWaveFunction_antisymmetric
+    {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (hs : ∀ j, ContDiff ℝ ∞ (u j))
+    (hc : ∀ (a : Fin N → ι) (σ : Equiv.Perm (Fin N)), c (a ∘ σ) = c a) :
+    antisymmetric (linearTensor_testWaveFunction u c K hK hu hs).1 := by
+  change antisymmetric (spinLift (fun x => (linearTensor u c x : ℂ)))
+  apply spinLift_antisymmetric
+  intro σ x
+  rw [linearTensor_symmetric u c hc]
+
+end PC000597
+
+#print axioms PC000597.linearTensor_zero_outside
+#print axioms PC000597.linearTensor_hasCompactSupport
+#print axioms PC000597.linearTensor_contDiff
+#print axioms PC000597.spinLift_contDiff
+#print axioms PC000597.linearTensor_testWaveFunction
+#print axioms PC000597.testWaveFunction_memLp
+#print axioms PC000597.linearTensor_testWaveFunction_antisymmetric
+
+namespace PC000597
+
+/-- Count the occupation in terms of indicator functions, now with the
+    real-valued cast fixed explicitly. -/
+theorem occupationCount_real_sum {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (a : Fin N → ι) (j : ι) :
+    (occupationCount a j : ℝ) = ∑ i : Fin N, if a i = j then 1 else 0 := by
+  unfold occupationCount
+  exact (Finset.sum_boole (R := ℝ) (fun i : Fin N => a i = j) Finset.univ).symm
+
+/-- Adding an electron in orbital r increments precisely that occupation. -/
+theorem occupationCount_cons {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (r : ι) (a : Fin N → ι) (j : ι) :
+    occupationCount (Fin.cons r a) j =
+      occupationCount a j + if r = j then 1 else 0 := by
+  have h₁ := occupationCount_real_sum (Fin.cons r a) j
+  have h₂ := occupationCount_real_sum a j
+  rw [Fin.sum_univ_succ] at h₁
+  simp only [Fin.cons_zero, Fin.cons_succ] at h₁
+  by_cases h : r = j
+  · subst r
+    simp only [if_true] at h₁ ⊢
+    exact_mod_cast (show (occupationCount (Fin.cons j a) j : ℝ) =
+      (occupationCount a j : ℝ) + 1 by linarith)
+  · simp only [h, if_false, zero_add, add_zero] at h₁ ⊢
+    exact_mod_cast (h₁.trans h₂.symm)
+
+/-- Removing one specified particle changes the required occupation vector
+    by one unit in its orbital. -/
+def removeOccupation {ι : Type*} [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) : ι → ℕ :=
+  fun j => n j - if r = j then 1 else 0
+
+theorem occupationWeight_cons {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (a : Fin N → ι) :
+    occupationWeight n (Fin.cons r a) =
+      if 0 < n r then occupationWeight (removeOccupation n r) a else 0 := by
+  classical
+  unfold occupationWeight
+  by_cases hr : 0 < n r
+  · rw [if_pos hr]
+    have he : (fun j => occupationCount (Fin.cons r a) j) = n ↔
+        (fun j => occupationCount a j) = removeOccupation n r := by
       constructor
-      · intro hz
-        have back := F12.conjugate_density bellUnitary⁻¹ hz
-        change F12.conjugate _ (F12.conjugate _ z) ∈ _ at back
-        simpa [← F12.conjugate_mul] using back
-      · exact F12.conjugate_density _))
-    exact ⟨u,fun z => bellUnitary_action z ▸ hu z⟩
+      · intro h
+        funext j
+        have hj := congrFun h j
+        rw [occupationCount_cons] at hj
+        unfold removeOccupation
+        omega
+      · intro h
+        funext j
+        have hj := congrFun h j
+        rw [occupationCount_cons]
+        unfold removeOccupation at hj
+        by_cases heq : r = j
+        · subst j
+          simp only [if_true] at hj ⊢
+          omega
+        · simp [heq] at hj ⊢
+          exact hj
+    rw [if_congr he rfl rfl]
+  · rw [if_neg hr]
+    apply if_neg
+    intro h
+    have h' := congrFun h r
+    rw [occupationCount_cons] at h'
+    simp at h'
+    omega
+
+/-- The contribution of all assignments with the first orbital fixed. -/
+def headMultiplicity {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) : ℝ :=
+  ∑ a : Fin N → ι, occupationWeight n (Fin.cons r a)
+
+theorem headMultiplicity_eq {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) :
+    headMultiplicity (N := N) n r =
+      if 0 < n r then occupationMultiplicity (N := N) (removeOccupation n r) else 0 := by
+  unfold headMultiplicity
+  simp_rw [occupationWeight_cons]
+  by_cases h : 0 < n r <;> simp [h, occupationMultiplicity]
+
+/-- The exact multiplicity recursion for a fixed pair of orbitals. -/
+theorem pair_headMultiplicity_eq {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) :
+    (∑ a : Fin N → ι, occupationWeight n (Fin.cons r (Fin.cons s a))) =
+      if 0 < n r ∧ 0 < removeOccupation n r s then
+        occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)
+      else 0 := by
+  simp_rw [occupationWeight_cons]
+  by_cases hr : 0 < n r <;>
+    by_cases hs : 0 < removeOccupation n r s <;>
+    simp [hr, hs, occupationMultiplicity]
+
+/-- Exact finite reduced two-body coefficient, obtained by summing over the
+    common spectator assignment (not an assumed creation-operator rule). -/
+def pairReducedCoefficient {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+2) → ι) → ℝ) (r s t w : ι) : ℝ :=
+  ∑ a : Fin N → ι,
+    c (Fin.cons r (Fin.cons s a)) * d (Fin.cons t (Fin.cons w a))
+
+/-- If the two removed occupations leave distinct spectator occupation
+    vectors, the reduced two-body coefficient vanishes. -/
+theorem pairReducedCoefficient_occupation_selection
+    {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hne : removeOccupation (removeOccupation n r) s ≠
+      removeOccupation (removeOccupation m t) w) :
+    pairReducedCoefficient (N := N)
+      (fun a => occupationWeight n a)
+      (fun a => occupationWeight m a) r s t w = 0 := by
+  classical
+  unfold pairReducedCoefficient
+  apply Finset.sum_eq_zero
+  intro a _
+  simp only [occupationWeight_cons]
+  split_ifs with hr hs ht hw
+  all_goals try simp
+  let p := removeOccupation (removeOccupation n r) s
+  let q := removeOccupation (removeOccupation m t) w
+  change occupationWeight p a = 0 ∨ occupationWeight q a = 0
+  by_cases h : (fun j => occupationCount a j) = p
+  · have h' : (fun j => occupationCount a j) ≠ q := by
+      intro hh
+      exact hne (h.symm.trans hh)
+    have hz : occupationWeight q a = 0 := if_neg h'
+    exact Or.inr hz
+  · have hz : occupationWeight p a = 0 := if_neg h
+    exact Or.inl hz
+
+/-- If the spectator occupations coincide, the unnormalized matrix element
+    is exactly their multiplicity, rather than an independent hypothesis. -/
+theorem pairReducedCoefficient_occupation_match
+    {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s)
+    (ht : 0 < m t) (hw : 0 < removeOccupation m t w)
+    (he : removeOccupation (removeOccupation n r) s =
+      removeOccupation (removeOccupation m t) w) :
+    pairReducedCoefficient (N := N)
+      (fun a => occupationWeight n a)
+      (fun a => occupationWeight m a) r s t w =
+      occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s) := by
+  classical
+  unfold pairReducedCoefficient occupationMultiplicity
+  simp_rw [occupationWeight_cons, if_pos hr, if_pos hs, if_pos ht, if_pos hw, ← he]
+  apply Finset.sum_congr rfl
+  intro a _
+  unfold occupationWeight
+  split <;> norm_num
+
+end PC000597
+
+#print axioms PC000597.occupationCount_real_sum
+#print axioms PC000597.occupationCount_cons
+#print axioms PC000597.occupationWeight_cons
+#print axioms PC000597.headMultiplicity_eq
+#print axioms PC000597.pair_headMultiplicity_eq
+#print axioms PC000597.pairReducedCoefficient_occupation_selection
+#print axioms PC000597.pairReducedCoefficient_occupation_match
+
+namespace PC000597
+
+/-- Actual two-orbital kernel integral (four orbital indices). -/
+def twoBodyOrbitalMatrix {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s t w : ι) : ℝ :=
+  ∫ z : Position × Position,
+    W z * (u r z.1 * u t z.1) * (u s z.2 * u w z.2) ∂(volume.prod volume)
+
+/-- Splitting the first two entries of a finite orbital assignment is an
+    exact finite sum identity. -/
+theorem sum_two_heads {N : ℕ} {ι : Type*} [Fintype ι]
+    (F : (Fin (N+2) → ι) → ℝ) :
+    (∑ a, F a) = ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι,
+      F (Fin.cons r (Fin.cons s a)) := by
+  classical
+  calc
+    _ = ∑ p : ι × (Fin (N+1) → ι), F (Fin.cons p.1 p.2) :=
+      (Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+2) => ι)) F).symm
+    _ = ∑ r : ι, ∑ b : Fin (N+1) → ι, F (Fin.cons r b) :=
+      Fintype.sum_prod_type _
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      calc
+        _ = ∑ p : ι × (Fin N → ι), F (Fin.cons r (Fin.cons p.1 p.2)) :=
+          (Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι))
+            (fun b => F (Fin.cons r b))).symm
+        _ = _ := Fintype.sum_prod_type _
+
+/-- The actual two-body matrix element between assignments with their first
+    two entries exposed. Orthogonality collapses all spectator coordinates. -/
+theorem orbitalTensor_twobody_heads {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (r s t w : ι) (a b : Fin N → ι) :
+    (∫ x : Configuration (N+2), W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+      orbitalTensor u (Fin.cons r (Fin.cons s a)) x *
+      orbitalTensor u (Fin.cons t (Fin.cons w b)) x) =
+    if a = b then twoBodyOrbitalMatrix u W r s t w else 0 := by
+  classical
+  rw [orbitalTensor_twobody]
+  simp only [Fin.cons_zero, Fin.cons_succ, ho]
+  change twoBodyOrbitalMatrix u W r s t w *
+    (∏ i : Fin N, if a i = b i then (1 : ℝ) else 0) = _
+  by_cases h : a = b
+  · subst b
+    simp
+  · have hne : ∃ i, a i ≠ b i := by
+      by_contra! hh
+      exact h (funext hh)
+    obtain ⟨i,hi⟩ := hne
+    have hz : (∏ i : Fin N, if a i = b i then (1 : ℝ) else 0) = 0 :=
+      Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)
+    rw [hz,mul_zero,if_neg h]
+
+/-- Actual configuration-space two-body expectation of arbitrary finite
+    coefficient states. The integrability condition is explicit and will
+    be discharged for smooth compact orbitals and the Coulomb kernel. -/
+theorem linearTensor_twobody_expansion {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) =
+    ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι, ∑ t : ι, ∑ w : ι,
+      c (Fin.cons r (Fin.cons s a)) * d (Fin.cons t (Fin.cons w a)) *
+        twoBodyOrbitalMatrix u W r s t w := by
+  classical
+  let K (x : Configuration (N+2)) := W (x 0, x (Fin.succ (0 : Fin (N+1))))
+  let f (a b : Fin (N+2) → ι) (x : Configuration (N+2)) : ℝ :=
+    (c a * d b) * (K x * orbitalTensor u a x * orbitalTensor u b x)
+  have hf (a b : Fin (N+2) → ι) : Integrable (f a b) volume :=
+    (hi a b).const_mul _
+  have he (x : Configuration (N+2)) :
+      K x * linearTensor u c x * linearTensor u d x =
+        ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [mul_assoc, Finset.sum_mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  change (∫ x : Configuration (N+2), K x * linearTensor u c x *
+    linearTensor u d x) = _
+  calc
+    _ = ∫ x, ∑ a, ∑ b, f a b x := by simp_rw [he]
+    _ = ∑ a, ∫ x, ∑ b, f a b x := by
+      apply integral_finsetSum
+      intro a _
+      exact integrable_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, ∫ x, f a b x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      exact integral_finsetSum _ fun b _ => hf a b
+    _ = ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι, ∑ t : ι, ∑ w : ι,
+        ∑ b : Fin N → ι,
+          ∫ x, f (Fin.cons r (Fin.cons s a)) (Fin.cons t (Fin.cons w b)) x := by
+      rw [sum_two_heads]
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro s _
+      apply Finset.sum_congr rfl
+      intro a _
+      exact sum_two_heads _
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro s _
+      apply Finset.sum_congr rfl
+      intro a _
+      apply Finset.sum_congr rfl
+      intro t _
+      apply Finset.sum_congr rfl
+      intro w _
+      rw [Finset.sum_eq_single a]
+      · dsimp only [f,K]
+        rw [integral_const_mul]
+        rw [orbitalTensor_twobody_heads u W ho r s t w a a, if_pos rfl]
+      · intro b _ hb
+        dsimp only [f,K]
+        rw [integral_const_mul]
+        rw [orbitalTensor_twobody_heads u W ho r s t w a b,
+          if_neg (Ne.symm hb), mul_zero]
+      · simp
+
+end PC000597
+
+#print axioms PC000597.sum_two_heads
+#print axioms PC000597.orbitalTensor_twobody_heads
+#print axioms PC000597.linearTensor_twobody_expansion
+
+namespace PC000597
+
+/-- A fixed coordinate in an occupation sector has the same weighted
+    distribution as any other coordinate, by a permutation of assignments. -/
+theorem occupation_fixed_coordinate {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (i j : Fin N) :
+    (∑ a : Fin N → ι, occupationWeight n a *
+      (if a i = r then (1 : ℝ) else 0)) =
+    ∑ a : Fin N → ι, occupationWeight n a *
+      (if a j = r then (1 : ℝ) else 0) := by
+  classical
+  let σ : Equiv.Perm (Fin N) := Equiv.swap i j
+  let e : (Fin N → ι) ≃ (Fin N → ι) :=
+    { toFun := fun a => a ∘ σ
+      invFun := fun a => a ∘ σ.symm
+      left_inv := by intro a; funext k; simp [Function.comp_def]
+      right_inv := by intro a; funext k; simp [Function.comp_def] }
+  let F : (Fin N → ι) → ℝ := fun a =>
+    occupationWeight n a * (if a i = r then 1 else 0)
+  have he (a : Fin N → ι) :
+      F (e a) = occupationWeight n a * (if a j = r then 1 else 0) := by
+    change occupationWeight n (a ∘ σ) * (if a (σ i) = r then 1 else 0) = _
+    rw [occupationWeight_comp]
+    simp [σ]
+  calc
+    _ = ∑ a, F (e a) := (Equiv.sum_comp e F).symm
+    _ = _ := Finset.sum_congr rfl fun a _ => he a
+
+/-- Conditioning the first orbital to equal r leaves exactly the tail
+    assignments counted by headMultiplicity. -/
+theorem occupation_first_coordinate {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι) :
+    (∑ a : Fin (N+1) → ι, occupationWeight n a *
+      (if a 0 = r then (1 : ℝ) else 0)) = headMultiplicity (N := N) n r := by
+  classical
+  let F : (Fin (N+1) → ι) → ℝ := fun a =>
+    occupationWeight n a * (if a 0 = r then 1 else 0)
+  change (∑ a, F a) = _
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) F,
+    Fintype.sum_prod_type]
+  change (∑ j : ι, ∑ a : Fin N → ι,
+    occupationWeight n (Fin.cons j a) *
+      (if (Fin.cons (α := fun _ : Fin (N+1) => ι) j a) 0 = r then (1 : ℝ) else 0)) = _
+  simp only [Fin.cons_zero]
+  rw [Finset.sum_eq_single r]
+  · simp [headMultiplicity]
+  · intro j _ hj
+    simp [hj]
+  · simp
+
+/-- Double counting occupied slots gives the exact one-particle multiplicity
+    ratio, without invoking a multinomial formula. -/
+theorem occupation_head_double_count {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι) :
+    ((N+1 : ℕ) : ℝ) * headMultiplicity (N := N) n r =
+      (n r : ℝ) * occupationMultiplicity (N := N+1) n := by
+  classical
+  have hterm (a : Fin (N+1) → ι) :
+      occupationWeight n a * (occupationCount a r : ℝ) =
+        (n r : ℝ) * occupationWeight n a := by
+    by_cases h : (fun j => occupationCount a j) = n
+    · have hr : occupationCount a r = n r := congrFun h r
+      have hw : occupationWeight n a = 1 := if_pos h
+      rw [hw,hr]
+      ring
+    · have hw : occupationWeight n a = 0 := if_neg h
+      rw [hw,zero_mul,mul_zero]
+  calc
+    _ = ∑ i : Fin (N+1), headMultiplicity (N := N) n r := by
+      simp [Finset.sum_const, nsmul_eq_mul]
+    _ = ∑ i : Fin (N+1), ∑ a : Fin (N+1) → ι,
+        occupationWeight n a * (if a i = r then (1 : ℝ) else 0) := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [occupation_fixed_coordinate n r i 0, occupation_first_coordinate]
+    _ = ∑ a : Fin (N+1) → ι, ∑ i : Fin (N+1),
+        occupationWeight n a * (if a i = r then (1 : ℝ) else 0) :=
+      Finset.sum_comm
+    _ = ∑ a : Fin (N+1) → ι,
+        occupationWeight n a * (occupationCount a r : ℝ) := by
+      simp_rw [← Finset.mul_sum, ← occupationCount_real_sum]
+    _ = ∑ a : Fin (N+1) → ι, (n r : ℝ) * occupationWeight n a := by
+      exact Finset.sum_congr rfl fun a _ => hterm a
+    _ = _ := by rw [← Finset.mul_sum]; rfl
+
+theorem occupation_remove_ratio {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι)
+    (hr : 0 < n r) :
+    ((N+1 : ℕ) : ℝ) * occupationMultiplicity (N := N) (removeOccupation n r) =
+      (n r : ℝ) * occupationMultiplicity (N := N+1) n := by
+  have h := occupation_head_double_count (N := N) n r
+  rwa [headMultiplicity_eq, if_pos hr] at h
+
+/-- Two removed slots give the exact falling-factorial multiplicity ratio.
+    For r=s the numerator is n_r(n_r-1); for r≠s it is n_r n_s. -/
+theorem occupation_pair_remove_ratio {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r s : ι)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s) :
+    ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ) *
+      occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s) =
+    (n r : ℝ) * (removeOccupation n r s : ℝ) *
+      occupationMultiplicity (N := N+2) n := by
+  have h₁ := occupation_remove_ratio (N := N+1) n r hr
+  have h₂ := occupation_remove_ratio (N := N) (removeOccupation n r) s hs
+  calc
+    _ = ((N+2 : ℕ) : ℝ) *
+        (((N+1 : ℕ) : ℝ) *
+          occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)) := by ring
+    _ = ((N+2 : ℕ) : ℝ) *
+        ((removeOccupation n r s : ℝ) *
+          occupationMultiplicity (N := N+1) (removeOccupation n r)) := by rw [h₂]
+    _ = (removeOccupation n r s : ℝ) *
+        (((N+2 : ℕ) : ℝ) * occupationMultiplicity (N := N+1) (removeOccupation n r)) := by ring
+    _ = _ := by rw [show ((N+2 : ℕ) : ℝ) = ((N+1+1 : ℕ) : ℝ) by congr 1]; rw [h₁]; ring
+
+end PC000597
+
+#print axioms PC000597.occupation_fixed_coordinate
+#print axioms PC000597.occupation_first_coordinate
+#print axioms PC000597.occupation_head_double_count
+#print axioms PC000597.occupation_remove_ratio
+#print axioms PC000597.occupation_pair_remove_ratio
+
+namespace PC000597
+
+/-- A square-root normalization identity used in the exact two-particle
+    transition between two occupation sectors. -/
+theorem multiplicity_sqrt_ratio (D C A B R S : ℝ)
+    (hD : 0 ≤ D) (hC : 0 ≤ C) (hA : 0 < A) (hB : 0 < B)
+    (hR : 0 ≤ R) (hS : 0 ≤ S)
+    (h₁ : D*C = R*A) (h₂ : D*C = S*B) :
+    D * (C / (Real.sqrt A * Real.sqrt B)) =
+      Real.sqrt R * Real.sqrt S := by
+  have hprod : (D*C)^2 = (R*S)*(A*B) := by
+    calc
+      _ = (D*C)*(D*C) := by ring
+      _ = (R*A)*(S*B) := congrArg₂ (· * ·) h₁ h₂
+      _ = _ := by ring
+  have h := congrArg Real.sqrt hprod
+  rw [Real.sqrt_sq (mul_nonneg hD hC),
+    Real.sqrt_mul (mul_nonneg hR hS), Real.sqrt_mul hR,
+    Real.sqrt_mul hA.le] at h
+  have hden : 0 < Real.sqrt A * Real.sqrt B :=
+    mul_pos (Real.sqrt_pos.2 hA) (Real.sqrt_pos.2 hB)
+  rw [← mul_div_assoc]
+  exact (div_eq_iff (ne_of_gt hden)).2 h
+
+theorem occupationWeight_nonneg {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (a : Fin N → ι) :
+    0 ≤ occupationWeight n a := by
+  unfold occupationWeight
+  split <;> norm_num
+
+theorem occupationMultiplicity_nonneg {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) :
+    0 ≤ occupationMultiplicity (N := N) n := by
+  unfold occupationMultiplicity
+  exact Finset.sum_nonneg fun a _ => occupationWeight_nonneg n a
+
+/-- This is the normalized two-particle transition coefficient obtained
+    from the actual finite occupation vectors. In particular, a pair of
+    particles moved from the condensate to an initially empty excited
+    orbital has the square-root factor sqrt(2*n₀*(n₀-1)).
+    The counting factors are proved by the preceding double-counting
+    identities rather than assumed as abstract creation-operator rules. -/
+theorem occupation_pair_normalized_transition {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s)
+    (ht : 0 < m t) (hw : 0 < removeOccupation m t w)
+    (he : removeOccupation (removeOccupation n r) s =
+      removeOccupation (removeOccupation m t) w) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N)
+        (fun a => occupationWeight n a /
+          Real.sqrt (occupationMultiplicity (N := N+2) n))
+        (fun a => occupationWeight m a /
+          Real.sqrt (occupationMultiplicity (N := N+2) m)) r s t w =
+    Real.sqrt ((n r : ℝ) * (removeOccupation n r s : ℝ)) *
+      Real.sqrt ((m t : ℝ) * (removeOccupation m t w : ℝ)) := by
+  let A := occupationMultiplicity (N := N+2) n
+  let B := occupationMultiplicity (N := N+2) m
+  let C := occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)
+  let D : ℝ := ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)
+  let R : ℝ := (n r : ℝ) * (removeOccupation n r s : ℝ)
+  let S : ℝ := (m t : ℝ) * (removeOccupation m t w : ℝ)
+  have h₁ : D*C = R*A := occupation_pair_remove_ratio n r s hr hs
+  have h₂ : D*C = S*B := by
+    dsimp [D,C,S,B]
+    rw [he]
+    exact occupation_pair_remove_ratio m t w ht hw
+  have hcoef :
+      pairReducedCoefficient (N := N)
+        (fun a => occupationWeight n a / Real.sqrt A)
+        (fun a => occupationWeight m a / Real.sqrt B) r s t w =
+      C / (Real.sqrt A * Real.sqrt B) := by
+    unfold pairReducedCoefficient
+    simp_rw [div_mul_div_comm, ← Finset.sum_div]
+    have hmatch := pairReducedCoefficient_occupation_match
+      (N := N) n m r s t w hr hs ht hw he
+    unfold pairReducedCoefficient at hmatch
+    rw [hmatch]
+  change D * pairReducedCoefficient (N := N)
+    (fun a => occupationWeight n a / Real.sqrt A)
+    (fun a => occupationWeight m a / Real.sqrt B) r s t w =
+    Real.sqrt R * Real.sqrt S
+  rw [hcoef]
+  exact multiplicity_sqrt_ratio D C A B R S
+    (by dsimp [D]; positivity)
+    (occupationMultiplicity_nonneg _)
+    hn hm (by dsimp [R]; positivity) (by dsimp [S]; positivity) h₁ h₂
+
+end PC000597
+
+#print axioms PC000597.multiplicity_sqrt_ratio
+#print axioms PC000597.occupationWeight_nonneg
+#print axioms PC000597.occupationMultiplicity_nonneg
+#print axioms PC000597.occupation_pair_normalized_transition
+
+namespace PC000597
+
+/-- Every natural occupation vector of total N has a genuine assignment. -/
+theorem occupation_assignment_exists {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (N : ℕ) (n : ι → ℕ) (hn : ∑ j, n j = N) :
+    ∃ a : Fin N → ι, (fun j => occupationCount a j) = n := by
+  classical
+  induction N generalizing n with
+  | zero =>
+    refine ⟨Fin.elim0, ?_⟩
+    have hzero : ∀ j : ι, n j = 0 := by
+      intro j
+      have hj : n j ≤ ∑ i, n i :=
+        Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
+      omega
+    funext j
+    simp [occupationCount, hzero j]
+  | succ N ih =>
+    have hp : ∃ r : ι, 0 < n r := by
+      by_contra! h
+      have hz : ∀ r : ι, n r = 0 := fun r => Nat.eq_zero_of_le_zero (h r)
+      simp [hz] at hn
+    obtain ⟨r,hr⟩ := hp
+    let m := removeOccupation n r
+    have hadd (j : ι) : m j + (if r = j then 1 else 0) = n j := by
+      dsimp [m,removeOccupation]
+      by_cases h : r = j
+      · subst j
+        simp only [if_true]
+        omega
+      · simp [h]
+    have hsum : ∑ j, m j = N := by
+      have h : (∑ j, m j) + (∑ j : ι, if r = j then (1 : ℕ) else 0) =
+          ∑ j, n j := by
+        rw [← Finset.sum_add_distrib]
+        exact Finset.sum_congr rfl fun j _ => hadd j
+      have hone : (∑ j : ι, if r = j then (1 : ℕ) else 0) = 1 := by
+        rw [Finset.sum_eq_single r]
+        · simp
+        · intro j _ hj
+          simp [Ne.symm hj]
+        · simp
+      rw [hone, hn] at h
+      omega
+    obtain ⟨a,ha⟩ := ih m hsum
+    refine ⟨Fin.cons r a, ?_⟩
+    funext j
+    rw [occupationCount_cons, congrFun ha j]
+    exact hadd j
+
+theorem occupationMultiplicity_pos_of_total {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (hn : ∑ j, n j = N) :
+    0 < occupationMultiplicity (N := N) n := by
+  obtain ⟨a,ha⟩ := occupation_assignment_exists N n hn
+  exact occupationMultiplicity_pos n a ha
+
+/-- Paired trial state occupations: none is the condensate, some j the
+    excited mode j with either zero or two particles. -/
+def pairedOccupation (N K : ℕ) (S : Finset (Fin K)) : Option (Fin K) → ℕ
+  | none => N - 2 * S.card
+  | some j => if j ∈ S then 2 else 0
+
+theorem pairedOccupation_total (N K : ℕ) (S : Finset (Fin K))
+    (hN : 2*K ≤ N) : ∑ j, pairedOccupation N K S j = N := by
+  classical
+  have hcard : S.card ≤ K := by simpa using S.card_le_univ
+  rw [Fintype.sum_option]
+  change N - 2*S.card + (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) = N
+  have hsum : (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) = 2*S.card := by
+    have h : (∑ j : Fin K, if j ∈ S then (2 : ℕ) else 0) =
+        ∑ j : Fin K, 2 * (if j ∈ S then (1 : ℕ) else 0) := by
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases hj : j ∈ S <;> simp [hj]
+    rw [h, ← Finset.mul_sum]
+    have hcount : (∑ j : Fin K, if j ∈ S then (1 : ℕ) else 0) = S.card := by
+      have hcountR := Finset.sum_boole (R := ℝ)
+        (fun j : Fin K => j ∈ S) Finset.univ
+      have hf : (Finset.univ.filter (fun j : Fin K => j ∈ S)) = S := by
+        ext j
+        simp
+      rw [hf] at hcountR
+      exact_mod_cast hcountR
+    rw [hcount]
+  rw [hsum]
+  omega
+
+theorem pairedOccupation_injective (N K : ℕ) :
+    Function.Injective (pairedOccupation N K) := by
+  intro S T h
+  ext j
+  have hj := congrFun h (some j)
+  change (if j ∈ S then 2 else 0 : ℕ) = (if j ∈ T then 2 else 0) at hj
+  by_cases hs : j ∈ S <;> by_cases ht : j ∈ T <;> simp_all
+
+theorem pairedOccupation_multiplicity_pos (N K : ℕ) (S : Finset (Fin K))
+    (hN : 2*K ≤ N) :
+    0 < occupationMultiplicity (N := N) (pairedOccupation N K S) :=
+  occupationMultiplicity_pos_of_total _ (pairedOccupation_total N K S hN)
+
+/-- Signed normalized subset amplitude from the published proof. -/
+def pairedAmplitude {K : ℕ} (a : ℝ) (S : Finset (Fin K)) : ℝ :=
+  (-a)^S.card / Real.sqrt ((1+a^2)^K)
+
+theorem pairedAmplitude_sq {K : ℕ} (a : ℝ) (S : Finset (Fin K)) :
+    (pairedAmplitude a S)^2 = (a^2)^S.card / (1+a^2)^K := by
+  unfold pairedAmplitude
+  rw [div_pow, Real.sq_sqrt (by positivity), ← pow_mul, Nat.mul_comm S.card 2, pow_mul]
+  congr 1
+  ring
+
+theorem pairedAmplitude_normalized (K : ℕ) (a : ℝ) :
+    ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset, (pairedAmplitude a S)^2 = 1 := by
+  simp_rw [pairedAmplitude_sq]
+  simpa using pair_probability_normalized (Finset.univ : Finset (Fin K)) a
+
+/-- The actual correlated wave function, using normalized occupation sectors. -/
+def pairedSpatialState (N K : ℕ) (u : Option (Fin K) → Position → ℝ)
+    (a : ℝ) (x : Configuration N) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    pairedAmplitude a S * occupationVector u (pairedOccupation N K S) x
+
+theorem pairedSpatialState_symmetric (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ)
+    (σ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    pairedSpatialState N K u a (x ∘ σ) = pairedSpatialState N K u a x := by
+  simp only [pairedSpatialState, occupationVector_symmetric]
+
+end PC000597
+
+#print axioms PC000597.occupation_assignment_exists
+#print axioms PC000597.occupationMultiplicity_pos_of_total
+#print axioms PC000597.pairedOccupation_total
+#print axioms PC000597.pairedOccupation_injective
+#print axioms PC000597.pairedOccupation_multiplicity_pos
+#print axioms PC000597.pairedAmplitude_sq
+#print axioms PC000597.pairedAmplitude_normalized
+#print axioms PC000597.pairedSpatialState_symmetric
+
+namespace PC000597
+
+theorem linearTensor_product_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c d : (Fin N → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x => linearTensor u c x * linearTensor u d x) volume := by
+  classical
+  have he (x : Configuration N) :
+      linearTensor u c x * linearTensor u d x =
+        ∑ a : Fin N → ι, ∑ b : Fin N → ι,
+          (c a * d b) * (orbitalTensor u a x * orbitalTensor u b x) := by
+    unfold linearTensor
+    rw [Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    apply Finset.sum_congr rfl
+    intro b _
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro a _
+  apply integrable_finsetSum
+  intro b _
+  exact (orbitalTensor_product_integrable u a b hi).const_mul _
+
+theorem occupationVector_product_integrable {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (u : ι → Position → ℝ)
+    (n m : ι → ℕ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x : Configuration N => occupationVector u n x *
+      occupationVector u m x) volume := by
+  unfold occupationVector
+  exact linearTensor_product_integrable u _ _ hi
+
+/-- The correlated trial state itself, not only its coefficient vector,
+    has squared L2 norm exactly one. -/
+theorem pairedSpatialState_normalized (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ) (hN : 2*K ≤ N)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration N, (pairedSpatialState N K u a x)^2) = 1 := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let c := pairedAmplitude (K := K) a
+  let v (S : Finset (Fin K)) (x : Configuration N) :=
+    occupationVector u (pairedOccupation N K S) x
+  let f (S T : Finset (Fin K)) (x : Configuration N) : ℝ :=
+    (c S * c T) * (v S x * v T x)
+  have hf (S T : Finset (Fin K)) : Integrable (f S T) volume :=
+    (occupationVector_product_integrable u _ _ hi).const_mul _
+  have he (x : Configuration N) :
+      (pairedSpatialState N K u a x)^2 = ∑ S ∈ P, ∑ T ∈ P, f S T x := by
+    unfold pairedSpatialState
+    change (∑ S ∈ P, c S * v S x)^2 = _
+    rw [pow_two, Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    apply Finset.sum_congr rfl
+    intro T _
+    dsimp [f]
+    ring
+  have hov (S T : Finset (Fin K)) :
+      (∫ x, v S x * v T x) = if S = T then 1 else 0 := by
+    dsimp [v]
+    rw [occupationVector_overlap u _ _ hi ho
+      (pairedOccupation_multiplicity_pos N K S hN)
+      (pairedOccupation_multiplicity_pos N K T hN)]
+    by_cases h : S = T
+    · subst T
+      simp
+    · have h' : pairedOccupation N K S ≠ pairedOccupation N K T :=
+        fun hst => h (pairedOccupation_injective N K hst)
+      rw [if_neg h',if_neg h]
+  calc
+    _ = ∫ x, ∑ S ∈ P, ∑ T ∈ P, f S T x := by simp_rw [he]
+    _ = ∑ S ∈ P, ∫ x, ∑ T ∈ P, f S T x := by
+      apply integral_finsetSum
+      intro S _
+      exact integrable_finsetSum _ fun T _ => hf S T
+    _ = ∑ S ∈ P, ∑ T ∈ P, ∫ x, f S T x := by
+      apply Finset.sum_congr rfl
+      intro S _
+      exact integral_finsetSum _ fun T _ => hf S T
+    _ = ∑ S ∈ P, ∑ T ∈ P, (c S * c T) * (if S = T then 1 else 0) := by
+      apply Finset.sum_congr rfl
+      intro S _
+      apply Finset.sum_congr rfl
+      intro T _
+      dsimp only [f]
+      rw [integral_const_mul, hov]
+    _ = ∑ S ∈ P, (c S)^2 := by
+      apply Finset.sum_congr rfl
+      intro S hS
+      rw [Finset.sum_eq_single S]
+      · simp [pow_two]
+      · intro T _ hT
+        simp [Ne.symm hT]
+      · exact fun h => False.elim (h hS)
+    _ = 1 := pairedAmplitude_normalized K a
+
+/-- Product of adjacent subset amplitudes, written with the common
+    real positive normalization denominator. -/
+theorem pairedAmplitude_product {K : ℕ} (a : ℝ) (S T : Finset (Fin K)) :
+    pairedAmplitude a S * pairedAmplitude a T =
+      (-a)^S.card * (-a)^T.card / (1+a^2)^K := by
+  unfold pairedAmplitude
+  rw [div_mul_div_comm, ← pow_two, Real.sq_sqrt (by positivity)]
+
+/-- Exact adjacent amplitude sum in equation (8) of the published proof. -/
+theorem pairedAmplitude_adjacent_sum {K : ℕ} (a : ℝ) (j : Fin K) :
+    (∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      pairedAmplitude a (insert j S) * pairedAmplitude a S) =
+      -a / (1+a^2) := by
+  classical
+  have hj : j ∉ (Finset.univ : Finset (Fin K)).erase j := by simp
+  have hin : insert j ((Finset.univ : Finset (Fin K)).erase j) = Finset.univ :=
+    Finset.insert_erase (Finset.mem_univ j)
+  have h := pair_adjacent_amplitude_sum
+    ((Finset.univ : Finset (Fin K)).erase j) j hj a
+  rw [hin] at h
+  simpa only [pairedAmplitude_product, Finset.card_univ, Fintype.card_fin] using h
+
+/-- Exact mean of the excited occupation n_j=2 on subsets containing j. -/
+theorem pairedOccupation_mean {N K : ℕ} (a : ℝ) (j : Fin K) :
+    (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+      (pairedAmplitude a S)^2 * (pairedOccupation N K S (some j) : ℝ)) =
+      2*a^2/(1+a^2) := by
+  classical
+  let T := (Finset.univ : Finset (Fin K)).erase j
+  have hj : j ∉ T := by simp [T]
+  have hin : insert j T = Finset.univ := Finset.insert_erase (Finset.mem_univ j)
+  let f (S : Finset (Fin K)) : ℝ :=
+    (pairedAmplitude a S)^2 * (pairedOccupation N K S (some j) : ℝ)
+  change (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset, f S) = _
+  rw [← hin, Finset.sum_powerset_insert hj]
+  have hz : (∑ S ∈ T.powerset, f S) = 0 := by
+    apply Finset.sum_eq_zero
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    simp [f, pairedOccupation, hnot]
+  rw [hz, zero_add]
+  have hterm (S : Finset (Fin K)) :
+      f (insert j S) = 2 * (pairedAmplitude a (insert j S))^2 := by
+    simp [f, pairedOccupation]
+    ring
+  simp_rw [hterm, ← Finset.mul_sum, pairedAmplitude_sq]
+  have h := pair_insert_weight T j hj a
+  rw [hin] at h
+  simp only [Finset.card_univ, Fintype.card_fin] at h
+  rw [h]
+  ring
+
+end PC000597
+
+#print axioms PC000597.linearTensor_product_integrable
+#print axioms PC000597.occupationVector_product_integrable
+#print axioms PC000597.pairedSpatialState_normalized
+#print axioms PC000597.pairedAmplitude_product
+#print axioms PC000597.pairedAmplitude_adjacent_sum
+#print axioms PC000597.pairedOccupation_mean
+
+namespace PC000597
+
+def sectorCoeff {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (b : Fin N → ι) : ℝ :=
+  occupationWeight n b / Real.sqrt (occupationMultiplicity (N := N) n)
+
+def pairValid {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : Prop :=
+  0 < n r ∧ 0 < removeOccupation n r s
+
+instance {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    Decidable (pairValid n r s) := by unfold pairValid; infer_instance
+
+def pairCount {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : ℝ :=
+  (n r : ℝ) * (removeOccupation n r s : ℝ)
+
+def pairRemainder {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : ι → ℕ :=
+  removeOccupation (removeOccupation n r) s
+
+/-- An exact normalized pair matrix coefficient including forbidden transitions. -/
+def sectorPair {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι) : ℝ :=
+  (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+    pairReducedCoefficient (N := N) (sectorCoeff n) (sectorCoeff m) r s t w
+
+theorem sectorCoeff_pair_head {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) (b : Fin N → ι) :
+    sectorCoeff n (Fin.cons r (Fin.cons s b)) =
+      if pairValid n r s then
+        occupationWeight (pairRemainder n r s) b /
+          Real.sqrt (occupationMultiplicity (N := N+2) n)
+      else 0 := by
+  unfold sectorCoeff pairValid pairRemainder
+  rw [occupationWeight_cons, occupationWeight_cons]
+  by_cases hr : 0 < n r <;>
+    by_cases hs : 0 < removeOccupation n r s <;> simp [hr,hs]
+
+theorem sectorPair_formula {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s t w =
+      if pairValid n r s ∧ pairValid m t w ∧
+          pairRemainder n r s = pairRemainder m t w then
+        Real.sqrt (pairCount n r s) * Real.sqrt (pairCount m t w)
+      else 0 := by
+  classical
+  by_cases h₁ : pairValid n r s
+  · by_cases h₂ : pairValid m t w
+    · by_cases h₃ : pairRemainder n r s = pairRemainder m t w
+      · rw [if_pos ⟨h₁,h₂,h₃⟩]
+        exact occupation_pair_normalized_transition n m r s t w hn hm
+          h₁.1 h₁.2 h₂.1 h₂.2 h₃
+      · rw [if_neg (fun h => h₃ h.2.2)]
+        unfold sectorPair pairReducedCoefficient
+        apply mul_eq_zero_of_right
+        apply Finset.sum_eq_zero
+        intro b _
+        rw [sectorCoeff_pair_head, sectorCoeff_pair_head, if_pos h₁, if_pos h₂]
+        by_cases h : (fun j => occupationCount b j) = pairRemainder n r s
+        · have he : (fun j => occupationCount b j) ≠ pairRemainder m t w :=
+            fun hh => h₃ (h.symm.trans hh)
+          have hz : occupationWeight (pairRemainder m t w) b = 0 := if_neg he
+          rw [hz,zero_div,mul_zero]
+        · have hz : occupationWeight (pairRemainder n r s) b = 0 := if_neg h
+          rw [hz,zero_div,zero_mul]
+    · rw [if_neg (fun h => h₂ h.2.1)]
+      unfold sectorPair pairReducedCoefficient
+      apply mul_eq_zero_of_right
+      apply Finset.sum_eq_zero
+      intro b _
+      rw [sectorCoeff_pair_head m t w b, if_neg h₂, mul_zero]
+  · rw [if_neg (fun h => h₁ h.1)]
+    unfold sectorPair pairReducedCoefficient
+    apply mul_eq_zero_of_right
+    apply Finset.sum_eq_zero
+    intro b _
+    rw [sectorCoeff_pair_head, if_neg h₁, zero_mul]
+
+/-- The paired state is one finite coefficient vector in the actual product basis. -/
+def pairedCoeff (N K : ℕ) (a : ℝ) (b : Fin N → Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    pairedAmplitude a S * sectorCoeff (pairedOccupation N K S) b
+
+theorem pairedSpatialState_eq_linearTensor (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ) (x : Configuration N) :
+    pairedSpatialState N K u a x = linearTensor u (pairedCoeff N K a) x := by
+  classical
+  unfold pairedSpatialState occupationVector linearTensor pairedCoeff sectorCoeff
+  simp_rw [Finset.mul_sum, Finset.sum_mul]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro b _
+  ring
+
+theorem pairedCoeff_comp (N K : ℕ) (a : ℝ) (b : Fin N → Option (Fin K))
+    (σ : Equiv.Perm (Fin N)) :
+    pairedCoeff N K a (b ∘ σ) = pairedCoeff N K a b := by
+  unfold pairedCoeff sectorCoeff
+  simp_rw [occupationWeight_comp]
+
+/-- Contract all spectator assignments to the reduced pair coefficient. -/
+theorem linearTensor_twobody_reduced {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) =
+    ∑ r : ι, ∑ s : ι, ∑ t : ι, ∑ w : ι,
+      pairReducedCoefficient (N := N) c d r s t w *
+        twoBodyOrbitalMatrix u W r s t w := by
+  rw [linearTensor_twobody_expansion u W c d hi ho]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro t _
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro w _
+  unfold pairReducedCoefficient
+  rw [Finset.sum_mul]
+
+/-- Full reduced pair coefficient of the paired state, in terms of normalized
+    occupation-sector transitions. -/
+theorem pairedCoeff_pair_expansion (N K : ℕ) (a : ℝ)
+    (r s t w : Option (Fin K)) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s t w =
+      ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        ∑ T ∈ (Finset.univ : Finset (Fin K)).powerset,
+          (pairedAmplitude a S * pairedAmplitude a T) *
+            sectorPair (N := N) (pairedOccupation (N+2) K S)
+              (pairedOccupation (N+2) K T) r s t w := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let D : ℝ := ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)
+  let c := pairedAmplitude (K := K) a
+  let f (S : Finset (Fin K)) (b : Fin N → Option (Fin K)) :=
+    sectorCoeff (pairedOccupation (N+2) K S) (Fin.cons r (Fin.cons s b))
+  let g (T : Finset (Fin K)) (b : Fin N → Option (Fin K)) :=
+    sectorCoeff (pairedOccupation (N+2) K T) (Fin.cons t (Fin.cons w b))
+  change D * (∑ b : Fin N → Option (Fin K),
+      (∑ S ∈ P, c S * f S b) * (∑ T ∈ P, c T * g T b)) = _
+  simp_rw [Finset.sum_mul_sum]
+  rw [Finset.sum_comm]
+  apply Eq.trans (b := D * (∑ S ∈ P, ∑ T ∈ P,
+      ∑ b : Fin N → Option (Fin K), (c S * f S b) * (c T * g T b)))
+  · congr 1
+    apply Finset.sum_congr rfl
+    intro S _
+    rw [Finset.sum_comm]
+  · simp only [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    apply Finset.sum_congr rfl
+    intro T _
+    change (∑ b : Fin N → Option (Fin K), D * (c S * f S b * (c T * g T b))) =
+      c S * c T * (D * ∑ b : Fin N → Option (Fin K), f S b * g T b)
+    rw [Finset.mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    ring
+
+end PC000597
+
+#print axioms PC000597.sectorCoeff_pair_head
+#print axioms PC000597.sectorPair_formula
+#print axioms PC000597.pairedSpatialState_eq_linearTensor
+#print axioms PC000597.pairedCoeff_comp
+#print axioms PC000597.linearTensor_twobody_reduced
+#print axioms PC000597.pairedCoeff_pair_expansion
+
+namespace PC000597
+
+/-- The remainder removes exactly two particles when the selected slots
+    are occupied. This identity is useful for every parity selection rule. -/
+theorem pairRemainder_add {ι : Type*} [DecidableEq ι] (n : ι → ℕ)
+    (r s j : ι) (h : pairValid n r s) :
+    pairRemainder n r s j + (if r = j then 1 else 0) +
+      (if s = j then 1 else 0) = n j := by
+  have hr := h.1
+  have hs := h.2
+  unfold pairRemainder removeOccupation at *
+  by_cases h₁ : r = j <;> by_cases h₂ : s = j
+  · subst r
+    subst s
+    simp only [if_true] at *
+    omega
+  · subst r
+    simp only [h₂, if_true, if_false, Nat.sub_zero, add_zero] at *
+    omega
+  · subst s
+    simp only [h₁, if_true, if_false, Nat.sub_zero, add_zero] at *
+    omega
+  · simp [h₁,h₂]
+
+/-- If an excited mode occurs with different parity among the removed
+    slots, the paired-state occupation sectors have zero transition. -/
+theorem pairedSector_parity_zero (N K : ℕ) (S T : Finset (Fin K))
+    (r s t w : Option (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2)
+    (hpar :
+      ((if r = some j then 1 else 0) + (if s = some j then 1 else 0) : ℕ) % 2 ≠
+      ((if t = some j then 1 else 0) + (if w = some j then 1 else 0) : ℕ) % 2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) r s t w = 0 := by
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+  apply if_neg
+  rintro ⟨hs,ht,he⟩
+  have h₁ := pairRemainder_add _ r s (some j) hs
+  have h₂ := pairRemainder_add _ t w (some j) ht
+  rw [congrFun he (some j)] at h₁
+  change _ = (if j ∈ S then 2 else 0 : ℕ) at h₁
+  change _ = (if j ∈ T then 2 else 0 : ℕ) at h₂
+  by_cases hS : j ∈ S <;> by_cases hT : j ∈ T <;>
+    simp only [hS,hT,if_true,if_false] at h₁ h₂ <;> omega
+
+theorem pairedCoeff_parity_zero (N K : ℕ) (a : ℝ)
+    (r s t w : Option (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2)
+    (hpar :
+      ((if r = some j then 1 else 0) + (if s = some j then 1 else 0) : ℕ) % 2 ≠
+      ((if t = some j then 1 else 0) + (if w = some j then 1 else 0) : ℕ) % 2) :
+    pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r s t w = 0 := by
+  have h := pairedCoeff_pair_expansion N K a r s t w
+  have hz : (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        ∑ T ∈ (Finset.univ : Finset (Fin K)).powerset,
+          (pairedAmplitude a S * pairedAmplitude a T) *
+            sectorPair (N := N) (pairedOccupation (N+2) K S)
+              (pairedOccupation (N+2) K T) r s t w) = 0 := by
+    apply Finset.sum_eq_zero
+    intro S _
+    apply Finset.sum_eq_zero
+    intro T _
+    rw [pairedSector_parity_zero N K S T r s t w j hN hpar, mul_zero]
+  rw [hz] at h
+  exact (mul_eq_zero.mp h).resolve_left (by positivity)
+
+/-- The only nonzero transfer from two condensate slots to two slots of
+    excited mode j connects T with insert j T, with j absent from T. -/
+theorem pairedSector_pair_excitation_condition (N K : ℕ)
+    (S T : Finset (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2) :
+    (pairValid (pairedOccupation (N+2) K S) (some j) (some j) ∧
+      pairValid (pairedOccupation (N+2) K T) none none ∧
+      pairRemainder (pairedOccupation (N+2) K S) (some j) (some j) =
+        pairRemainder (pairedOccupation (N+2) K T) none none) ↔
+      S = insert j T ∧ j ∉ T := by
+  classical
+  constructor
+  · rintro ⟨hS,hT,he⟩
+    have hjS : j ∈ S := by
+      have h := hS.1
+      change 0 < (if j ∈ S then 2 else 0 : ℕ) at h
+      by_contra hn
+      simp [hn] at h
+    have hjT : j ∉ T := by
+      have h := congrFun he (some j)
+      simp [pairRemainder,removeOccupation,pairedOccupation,hjS] at h
+      by_contra hn
+      simp [hn] at h
+    refine ⟨?_,hjT⟩
+    ext k
+    by_cases hk : k = j
+    · subst k
+      simp [hjS]
+    · have h := congrFun he (some k)
+      have hjk : j ≠ k := Ne.symm hk
+      simp [pairRemainder,removeOccupation,pairedOccupation,hjk] at h
+      by_cases h₁ : k ∈ S <;> by_cases h₂ : k ∈ T <;> simp_all
+  · rintro ⟨rfl,hj⟩
+    have hcard : (insert j T).card ≤ K := by
+      simpa using (insert j T).card_le_univ
+    rw [Finset.card_insert_of_notMem hj] at hcard
+    have hsize : 2*T.card+2 ≤ N+2 := by omega
+    refine ⟨?_,?_,?_⟩
+    · simp [pairValid,removeOccupation,pairedOccupation]
+    · simp only [pairValid,removeOccupation,pairedOccupation,if_true]
+      omega
+    · funext k
+      cases k with
+      | none =>
+        simp only [pairRemainder,removeOccupation,pairedOccupation,
+          Option.some_ne_none, if_false, if_true, Nat.sub_zero,
+          Finset.card_insert_of_notMem hj]
+        omega
+      | some k =>
+        by_cases hk : k = j
+        · subst k
+          simp [pairRemainder,removeOccupation,pairedOccupation,hj]
+        · have hjk : j ≠ k := Ne.symm hk
+          simp [pairRemainder,removeOccupation,pairedOccupation,hjk,hk]
+
+theorem pairedSector_pair_excitation (N K : ℕ)
+    (S T : Finset (Fin K)) (j : Fin K) (hN : 2*K ≤ N+2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) (some j) (some j) none none =
+    if S = insert j T ∧ j ∉ T then
+      Real.sqrt 2 * Real.sqrt
+        (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))
+    else 0 := by
+  classical
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+  rw [if_congr (pairedSector_pair_excitation_condition N K S T j hN) rfl rfl]
+  split_ifs with h
+  · rcases h with ⟨rfl,hj⟩
+    simp [pairCount,removeOccupation,pairedOccupation]
+  · rfl
+
+/-- Reindex the pair contribution to the subsets which omit j. This is
+    the finite-N expression of equation (8), now derived from the actual
+    paired coefficient vector. -/
+theorem pairedCoeff_pair_excitation (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none =
+    ∑ T ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      (pairedAmplitude a (insert j T) * pairedAmplitude a T) *
+        (Real.sqrt 2 * Real.sqrt
+          (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))) := by
+  classical
+  rw [pairedCoeff_pair_expansion]
+  simp_rw [pairedSector_pair_excitation N K _ _ j hN]
+  rw [Finset.sum_comm]
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let f (T : Finset (Fin K)) :=
+    (pairedAmplitude a (insert j T) * pairedAmplitude a T) *
+      (Real.sqrt 2 * Real.sqrt
+        (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ)))
+  have hsum (T : Finset (Fin K)) :
+      (∑ S ∈ P, (pairedAmplitude a S * pairedAmplitude a T) *
+        (if S = insert j T ∧ j ∉ T then
+          Real.sqrt 2 * Real.sqrt
+            (((N+2-2*T.card : ℕ) : ℝ) * ((N+2-2*T.card-1 : ℕ) : ℝ))
+        else 0)) = if j ∉ T then f T else 0 := by
+    by_cases hj : j ∈ T
+    · simp [hj]
+    · rw [if_pos hj, Finset.sum_eq_single (insert j T)]
+      · simp [hj,f]
+      · intro S _ hS
+        simp [hS]
+      · intro hmem
+        exact False.elim (hmem (Finset.mem_powerset.mpr (Finset.subset_univ _)))
+  change (∑ T ∈ P, ∑ S ∈ P, _) = _
+  simp_rw [hsum]
+  rw [← Finset.sum_filter]
+  congr 1
+  ext T
+  simp only [P,Finset.mem_filter,Finset.mem_powerset,Finset.subset_univ,true_and]
+  constructor
+  · intro h k hk
+    exact Finset.mem_erase.mpr ⟨fun he => h (he ▸ hk), Finset.mem_univ _⟩
+  · intro h hj
+    exact (Finset.mem_erase.mp (h hj)).1 rfl
+
+end PC000597
+
+#print axioms PC000597.pairRemainder_add
+#print axioms PC000597.pairedSector_parity_zero
+#print axioms PC000597.pairedCoeff_parity_zero
+#print axioms PC000597.pairedSector_pair_excitation_condition
+#print axioms PC000597.pairedSector_pair_excitation
+#print axioms PC000597.pairedCoeff_pair_excitation
+
+namespace PC000597
+
+/-- With m fixed, the condensate occupation divided by the total number
+    tends to one. All arithmetic here uses the actual natural occupations. -/
+theorem occupation_ratio_tendsto_one (m : ℕ) :
+    Tendsto (fun n : ℕ => ((n-m : ℕ) : ℝ) / (n : ℝ)) atTop (𝓝 1) := by
+  have h := (tendsto_const_nhds (x := (1 : ℝ))).sub (tendsto_const_div_atTop_nhds_zero_nat (m : ℝ))
+  have h' : Tendsto (fun n : ℕ => 1-(m : ℝ)/(n : ℝ)) atTop (𝓝 1) := by
+    simpa using h
+  apply h'.congr'
+  filter_upwards [eventually_ge_atTop (max m 1)] with n hn
+  have hm : m ≤ n := (le_max_left _ _).trans hn
+  have hnpos : 0 < n := lt_of_lt_of_le Nat.zero_lt_one ((le_max_right _ _).trans hn)
+  have hnR : (n : ℝ) ≠ 0 := by exact_mod_cast (Nat.ne_of_gt hnpos)
+  rw [Nat.cast_sub hm, sub_div, div_self hnR]
+
+/-- The exact pair transfer matrix element grows linearly with total N. -/
+theorem condensate_pair_factor_tendsto (m : ℕ) :
+    Tendsto (fun n : ℕ =>
+      Real.sqrt (((n-m : ℕ) : ℝ)*((n-m-1 : ℕ) : ℝ)) / (n : ℝ))
+      atTop (𝓝 1) := by
+  have h₁ := occupation_ratio_tendsto_one m
+  have h₂ := occupation_ratio_tendsto_one (m+1)
+  have h : Tendsto (fun n : ℕ =>
+      Real.sqrt ((((n-m : ℕ) : ℝ)/(n : ℝ)) *
+        (((n-(m+1) : ℕ) : ℝ)/(n : ℝ)))) atTop (𝓝 1) := by
+    simpa using (h₁.mul h₂).sqrt
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (1 : ℕ)] with n hn
+  have hnR : 0 ≤ (n : ℝ) := by positivity
+  rw [div_mul_div_comm, ← pow_two, Real.sqrt_div (by positivity),
+    Real.sqrt_sq hnR, Nat.sub_sub]
+
+/-- The scalar finite-N pairing expression obtained in the preceding theorem. -/
+def pairedExcitationSum (N K : ℕ) (a : ℝ) (j : Fin K) : ℝ :=
+  ∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+    (pairedAmplitude a (insert j S) * pairedAmplitude a S) *
+      (Real.sqrt 2 * Real.sqrt
+        (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)))
+
+/-- Equation (8): the pairing term per particle has its strictly
+    negative limit for positive a. -/
+theorem pairedExcitationSum_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedExcitationSum N K a j / (N : ℝ))
+      atTop (𝓝 (-Real.sqrt 2 * a/(1+a^2))) := by
+  classical
+  let P := ((Finset.univ : Finset (Fin K)).erase j).powerset
+  let f (S : Finset (Fin K)) := pairedAmplitude a (insert j S) * pairedAmplitude a S
+  have hlim (S : Finset (Fin K)) :
+      Tendsto (fun N : ℕ => f S * (Real.sqrt 2 *
+        (Real.sqrt (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)) / (N : ℝ))))
+        atTop (𝓝 (f S * Real.sqrt 2)) := by
+    simpa only [mul_one] using (tendsto_const_nhds (x := f S)).mul
+      ((tendsto_const_nhds (x := Real.sqrt 2)).mul (condensate_pair_factor_tendsto (2*S.card)))
+  have h : Tendsto (fun N : ℕ => ∑ S ∈ P, f S * (Real.sqrt 2 *
+        (Real.sqrt (((N-2*S.card : ℕ) : ℝ) * ((N-2*S.card-1 : ℕ) : ℝ)) / (N : ℝ))))
+      atTop (𝓝 (∑ S ∈ P, f S * Real.sqrt 2)) :=
+    tendsto_finsetSum P (fun S _ => hlim S)
+  have hv : (∑ S ∈ P, f S * Real.sqrt 2) = -Real.sqrt 2*a/(1+a^2) := by
+    rw [← Finset.sum_mul]
+    change (∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      pairedAmplitude a (insert j S) * pairedAmplitude a S) * Real.sqrt 2 = _
+    rw [pairedAmplitude_adjacent_sum]
+    ring
+  rw [hv] at h
+  apply h.congr'
+  filter_upwards [] with N
+  unfold pairedExcitationSum
+  rw [Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro S _
+  dsimp [f]
+  ring
+
+/-- The coefficient extracted from the actual trial wave function, not just
+    the scalar surrogate, satisfies the pair-excitation limit. -/
+theorem pairedCoeff_pair_excitation_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => ((N+1 : ℕ) : ℝ) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none)
+      atTop (𝓝 (-Real.sqrt 2*a/(1+a^2))) := by
+  have h := (pairedExcitationSum_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  have hN' : 2*K ≤ N+2 := by omega
+  have he := pairedCoeff_pair_excitation N K a j hN'
+  change (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) (some j) (some j) none none =
+      pairedExcitationSum (N+2) K a j at he
+  change pairedExcitationSum (N+2) K a j / ((N+2 : ℕ) : ℝ) = _
+  rw [← he]
+  have hn : ((N+2 : ℕ) : ℝ) ≠ 0 := by positivity
+  field_simp [hn]
+
+end PC000597
+
+#print axioms PC000597.occupation_ratio_tendsto_one
+#print axioms PC000597.condensate_pair_factor_tendsto
+#print axioms PC000597.pairedExcitationSum_tendsto
+#print axioms PC000597.pairedCoeff_pair_excitation_tendsto
+
+namespace PC000597
+
+theorem pairRemainder_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairRemainder n r s = pairRemainder n s r := by
+  funext j
+  simp only [pairRemainder,removeOccupation,Nat.sub_sub]
+  rw [Nat.add_comm]
+
+theorem pairCount_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairCount n r s = pairCount n s r := by
+  by_cases h : r = s
+  · subst s
+    rfl
+  · simp [pairCount,removeOccupation,h,Ne.symm h,mul_comm]
+
+theorem pairValid_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairValid n r s ↔ pairValid n s r := by
+  by_cases h : r = s
+  · subst s
+    rfl
+  · simp [pairValid,removeOccupation,h,Ne.symm h,and_comm]
+
+theorem pairCount_nonneg {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    0 ≤ pairCount n r s := by unfold pairCount; positivity
+
+theorem pairCount_zero_of_invalid {ι : Type*} [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) (h : ¬pairValid n r s) :
+    pairCount n r s = 0 := by
+  unfold pairValid at h
+  unfold pairCount
+  by_cases hr : 0 < n r
+  · have hs : removeOccupation n r s = 0 := by
+      by_contra hh
+      exact h ⟨hr, Nat.pos_of_ne_zero hh⟩
+    rw [hs,Nat.cast_zero,mul_zero]
+  · have hz : n r = 0 := by omega
+    rw [hz,Nat.cast_zero,zero_mul]
+
+/-- Removing the same occupied slots from two sectors is injective. -/
+theorem pairRemainder_eq_iff {ι : Type*} [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : pairValid n r s) (hm : pairValid m r s) :
+    pairRemainder n r s = pairRemainder m r s ↔ n = m := by
+  constructor
+  · intro h
+    funext j
+    have h₁ := pairRemainder_add n r s j hn
+    have h₂ := pairRemainder_add m r s j hm
+    rw [congrFun h j] at h₁
+    exact h₁.symm.trans h₂
+  · intro h
+    rw [h]
+
+/-- A diagonal channel has exactly the falling-factorial coefficient,
+    and no cross-occupation matrix elements. -/
+theorem sectorPair_diagonal {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s r s =
+      if n = m then pairCount n r s else 0 := by
+  classical
+  rw [sectorPair_formula n m r s r s hn hm]
+  by_cases h : n = m
+  · subst m
+    rw [if_pos rfl]
+    by_cases hv : pairValid n r s
+    · rw [if_pos ⟨hv,hv,rfl⟩, ← pow_two, Real.sq_sqrt (pairCount_nonneg _ _ _)]
+    · rw [if_neg (fun h => hv h.1), pairCount_zero_of_invalid _ _ _ hv]
+  · rw [if_neg h]
+    apply if_neg
+    rintro ⟨hv,hw,he⟩
+    exact h ((pairRemainder_eq_iff n m r s hv hw).mp he)
+
+theorem sectorPair_exchange {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s s r = sectorPair (N := N) n m r s r s := by
+  rw [sectorPair_formula n m r s s r hn hm,
+    sectorPair_formula n m r s r s hn hm,
+    pairRemainder_swap m s r,pairCount_swap m s r]
+  simp only [pairValid_swap m s r]
+
+def pairedDiagonalSum (N K : ℕ) (a : ℝ) (r s : Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * pairCount (pairedOccupation N K S) r s
+
+theorem pairedCoeff_diagonal (N K : ℕ) (a : ℝ)
+    (r s : Option (Fin K)) (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s r s = pairedDiagonalSum (N+2) K a r s := by
+  classical
+  rw [pairedCoeff_pair_expansion]
+  unfold pairedDiagonalSum
+  apply Finset.sum_congr rfl
+  intro S hS
+  simp_rw [sectorPair_diagonal _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ _ hN)]
+  rw [Finset.sum_eq_single S]
+  · simp [pow_two]
+  · intro T _ hT
+    have he : pairedOccupation (N+2) K S ≠ pairedOccupation (N+2) K T :=
+      fun hh => hT (pairedOccupation_injective _ _ hh).symm
+    rw [if_neg he,mul_zero]
+  · exact fun h => False.elim (h hS)
+
+theorem pairedCoeff_exchange (N K : ℕ) (a : ℝ)
+    (r s : Option (Fin K)) (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s s r = pairedDiagonalSum (N+2) K a r s := by
+  rw [← pairedCoeff_diagonal N K a r s hN,pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_exchange _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+/-- The direct and exchange channel with one condensate particle and one
+    excited particle has limit equal to the mean excited occupation. -/
+theorem pairedDiagonalSum_condensate_excited_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedDiagonalSum N K a none (some j) / (N : ℝ))
+      atTop (𝓝 (2*a^2/(1+a^2))) := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let p (S : Finset (Fin K)) := (pairedAmplitude a S)^2 *
+    ((if j ∈ S then 2 else 0 : ℕ) : ℝ)
+  have h (S : Finset (Fin K)) :
+      Tendsto (fun N : ℕ => p S * (((N-2*S.card : ℕ) : ℝ)/(N : ℝ)))
+        atTop (𝓝 (p S)) := by
+    simpa only [mul_one] using
+      (tendsto_const_nhds (x := p S)).mul (occupation_ratio_tendsto_one (2*S.card))
+  have hsum : Tendsto (fun N : ℕ => ∑ S ∈ P,
+      p S * (((N-2*S.card : ℕ) : ℝ)/(N : ℝ)))
+      atTop (𝓝 (∑ S ∈ P, p S)) := tendsto_finsetSum P (fun S _ => h S)
+  have he : (∑ S ∈ P, p S) = 2*a^2/(1+a^2) := by
+    exact pairedOccupation_mean (N := 0) a j
+  rw [he] at hsum
+  apply hsum.congr'
+  filter_upwards [] with N
+  unfold pairedDiagonalSum
+  rw [Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro S _
+  simp only [p,pairCount,removeOccupation,pairedOccupation]
+  have hne : (none : Option (Fin K)) ≠ some j := by simp
+  rw [if_neg hne, Nat.sub_zero]
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairRemainder_swap
+#print axioms PC000597.pairCount_swap
+#print axioms PC000597.pairValid_swap
+#print axioms PC000597.pairCount_nonneg
+#print axioms PC000597.pairCount_zero_of_invalid
+#print axioms PC000597.pairRemainder_eq_iff
+#print axioms PC000597.sectorPair_diagonal
+#print axioms PC000597.sectorPair_exchange
+#print axioms PC000597.pairedCoeff_diagonal
+#print axioms PC000597.pairedCoeff_exchange
+#print axioms PC000597.pairedDiagonalSum_condensate_excited_tendsto
+
+namespace PC000597
+
+/-- Pullback of local integrability by a continuous measure-preserving map.
+    Compact cutoffs avoid assuming global integrability of the Coulomb kernel. -/
+theorem localIntegrable_measurePreserving_comp
+    {X Y : Type*} [MetricSpace X]
+    [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
+    [MetricSpace Y]
+    [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
+    {μ : Measure X} {ν : Measure Y} {f : X → Y} {g : Y → ℝ}
+    (hf : Continuous f) (hp : MeasurePreserving f μ ν)
+    (hg : LocallyIntegrable g ν) :
+    LocallyIntegrable (g ∘ f) μ := by
+  rw [locallyIntegrable_iff]
+  intro K hK
+  have hL : IsCompact (f '' K) := hK.image hf
+  have hgi := (hg.integrableOn_isCompact hL).integrable_indicator hL.isClosed.measurableSet
+  have hcomp := hp.integrable_comp_of_integrable hgi
+  apply hcomp.integrableOn.congr_fun _ hK.isClosed.measurableSet
+  intro x hx
+  change (f '' K).indicator g (f x) = g (f x)
+  exact Set.indicator_of_mem (Set.mem_image_of_mem f hx) _
+
+/-- On a product of locally finite Euclidean-type measures a locally
+    integrable function of the first coordinate remains locally integrable. -/
+theorem localIntegrable_prod_fst
+    {X Y : Type*} [MetricSpace X]
+    [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
+    [MetricSpace Y]
+    [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
+    {μ : Measure X} {ν : Measure Y} [SigmaFinite μ] [SigmaFinite ν]
+    [IsFiniteMeasureOnCompacts ν] {f : X → ℝ} (hf : LocallyIntegrable f μ) :
+    LocallyIntegrable (fun z : X × Y => f z.1) (μ.prod ν) := by
+  rw [locallyIntegrable_iff]
+  intro K hK
+  let A := Prod.fst '' K
+  let B := Prod.snd '' K
+  have hA : IsCompact A := hK.image continuous_fst
+  have hB : IsCompact B := hK.image continuous_snd
+  have h₁ : IntegrableOn f A μ := hf.integrableOn_isCompact hA
+  have h₂ : IntegrableOn (fun _ : Y => (1 : ℝ)) B ν :=
+    integrableOn_const hB.measure_lt_top.ne
+  have hprod : IntegrableOn (fun z : X × Y => f z.1) (A ×ˢ B) (μ.prod ν) := by
+    rw [IntegrableOn, ← Measure.prod_restrict]
+    simpa using h₁.mul_prod h₂
+  apply hprod.mono_set
+  intro z hz
+  exact ⟨Set.mem_image_of_mem Prod.fst hz, Set.mem_image_of_mem Prod.snd hz⟩
+
+/-- The Coulomb singularity |x|⁻¹ is locally integrable in dimension three. -/
+theorem coulomb_origin_locallyIntegrable :
+    LocallyIntegrable (fun x : Position => ‖x‖⁻¹) volume := by
+  refine locallyIntegrable_of_norm_le_rpow
+    (E := Position) (C := 1) (α := 1)
+    (by norm_num [finrank_euclideanSpace]) (by norm_num [finrank_euclideanSpace]) ?_ ?_
+  · filter_upwards [] with x
+    rw [Real.rpow_neg_one, one_mul, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg _))]
+  · exact (measurable_norm.inv).aestronglyMeasurable
+
+theorem coulomb_shift_locallyIntegrable (R : Position) :
+    LocallyIntegrable (fun x : Position => ‖x-R‖⁻¹) volume := by
+  have hp : MeasurePreserving (fun x : Position => x-R) volume volume := by
+    simpa only [sub_eq_add_neg] using
+      (measurePreserving_add_right (volume : Measure Position) (-R))
+  exact localIntegrable_measurePreserving_comp
+    (f := fun x : Position => x-R)
+    (g := fun x : Position => ‖x‖⁻¹)
+    (continuous_id.sub continuous_const) hp coulomb_origin_locallyIntegrable
+
+/-- The exact electron-electron Coulomb singularity on R³×R³ is locally
+    integrable; the diagonal is not removed or regularized. -/
+theorem coulomb_pair_locallyIntegrable :
+    LocallyIntegrable (fun z : Position × Position => ‖z.1-z.2‖⁻¹)
+      (volume.prod volume) := by
+  have h : LocallyIntegrable (fun z : Position × Position => ‖z.1‖⁻¹)
+      (volume.prod volume) := localIntegrable_prod_fst coulomb_origin_locallyIntegrable
+  exact localIntegrable_measurePreserving_comp
+    (f := fun z : Position × Position => (z.1-z.2,z.2))
+    ((continuous_fst.sub continuous_snd).prodMk continuous_snd)
+    (measurePreserving_sub_prod (volume : Measure Position) volume) h
+
+/-- Every Coulomb orbital matrix element is a genuine integrable function
+    for smooth compactly supported real orbitals. -/
+theorem coulomb_orbital_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ i, Continuous (u i)) (hz : ∀ i x, x ∉ K → u i x = 0)
+    (r s t w : ι) :
+    Integrable (fun z : Position × Position =>
+      ‖z.1-z.2‖⁻¹ * (u r z.1 * u t z.1) * (u s z.2 * u w z.2))
+      (volume.prod volume) := by
+  let f (z : Position × Position) :=
+    (u r z.1 * u t z.1) * (u s z.2 * u w z.2)
+  have hc : Continuous f := by dsimp [f]; fun_prop
+  have hs : HasCompactSupport f := by
+    apply HasCompactSupport.intro (hK.prod hK)
+    intro z h
+    by_cases h₁ : z.1 ∈ K
+    · have h₂ : z.2 ∉ K := fun hh => h ⟨h₁,hh⟩
+      simp [f,hz s z.2 h₂]
+    · simp [f,hz r z.1 h₁]
+  have hh := coulomb_pair_locallyIntegrable.integrable_smul_right_of_hasCompactSupport hc hs
+  simpa only [smul_eq_mul, f, mul_assoc] using hh
+
+end PC000597
+
+#print axioms PC000597.localIntegrable_measurePreserving_comp
+#print axioms PC000597.localIntegrable_prod_fst
+#print axioms PC000597.coulomb_origin_locallyIntegrable
+#print axioms PC000597.coulomb_shift_locallyIntegrable
+#print axioms PC000597.coulomb_pair_locallyIntegrable
+#print axioms PC000597.coulomb_orbital_integrable
+
+namespace PC000597
+
+/-- Total number of particles after removing an occupied slot. -/
+theorem removeOccupation_total {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (hr : 0 < n r) :
+    (∑ s, removeOccupation n r s) + 1 = ∑ s, n s := by
+  classical
+  have he (s : ι) : removeOccupation n r s +
+      (if r = s then 1 else 0) = n s := by
+    unfold removeOccupation
+    by_cases hs : r = s
+    · subst s
+      simp only [if_true]
+      omega
+    · simp [hs]
+  have h := Finset.sum_congr (s₁ := (Finset.univ : Finset ι)) rfl
+    (fun s _ => he s)
+  rw [Finset.sum_add_distrib] at h
+  have hone : (∑ s : ι, if r = s then (1 : ℕ) else 0) = 1 := by
+    rw [Finset.sum_eq_single r]
+    · simp
+    · intro s _ hs
+      simp [Ne.symm hs]
+    · simp
+  rwa [hone] at h
+
+theorem sum_pairCount {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (N : ℕ) (hn : ∑ s, n s = N+1) :
+    (∑ s, pairCount n r s) = (n r : ℝ) * (N : ℝ) := by
+  unfold pairCount
+  rw [← Finset.mul_sum]
+  by_cases hr : 0 < n r
+  · have h := removeOccupation_total n r hr
+    rw [hn] at h
+    have hN : ∑ s, removeOccupation n r s = N := by omega
+    have hR : (∑ s, (removeOccupation n r s : ℝ)) = (N : ℝ) := by exact_mod_cast hN
+    rw [hR]
+  · have hz : n r = 0 := by omega
+    simp [hz]
+
+/-- Actual single-coordinate reduced matrix coefficient. -/
+def singleReducedCoefficient {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+1) → ι) → ℝ) (r t : ι) : ℝ :=
+  ∑ b : Fin N → ι, c (Fin.cons r b) * d (Fin.cons t b)
+
+theorem singleReducedCoefficient_from_pair {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+2) → ι) → ℝ) (r t : ι) :
+    singleReducedCoefficient (N := N+1) c d r t =
+      ∑ s : ι, pairReducedCoefficient (N := N) c d r s t s := by
+  classical
+  unfold singleReducedCoefficient
+  let f (b : Fin (N+1) → ι) := c (Fin.cons r b) * d (Fin.cons t b)
+  change (∑ b, f b) = _
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) f,
+    Fintype.sum_prod_type]
+  rfl
+
+def pairedSingleMean (N K : ℕ) (a : ℝ) (r : Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * (pairedOccupation N K S r : ℝ)
+
+/-- Diagonal one-body coefficient is exactly the mean occupation. -/
+theorem pairedSingle_diagonal (N K : ℕ) (a : ℝ) (r : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    ((N+2 : ℕ) : ℝ) *
+      singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r r =
+      pairedSingleMean (N+2) K a r := by
+  classical
+  have h : ((N+1 : ℕ) : ℝ) *
+      (((N+2 : ℕ) : ℝ) *
+        singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+          (pairedCoeff (N+2) K a) r r) =
+        ((N+1 : ℕ) : ℝ) * pairedSingleMean (N+2) K a r := by
+    rw [singleReducedCoefficient_from_pair, ← mul_assoc, mul_comm ((N+1 : ℕ) : ℝ),
+      Finset.mul_sum]
+    simp_rw [pairedCoeff_diagonal N K a r _ hN, pairedDiagonalSum]
+    rw [Finset.sum_comm]
+    unfold pairedSingleMean
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    rw [← Finset.mul_sum, sum_pairCount _ _ (N+1)
+      (pairedOccupation_total (N+2) K S hN)]
+    ring
+  exact mul_left_cancel₀ (by positivity : ((N+1 : ℕ) : ℝ) ≠ 0) h
+
+/-- Single-particle off-diagonal transitions change an excited-mode
+    parity, and hence vanish in the actual paired state. -/
+theorem pairedSingle_offdiagonal (N K : ℕ) (a : ℝ)
+    (r t : Option (Fin K)) (hrt : r ≠ t) (hN : 2*K ≤ N+2) :
+    singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r t = 0 := by
+  classical
+  rw [singleReducedCoefficient_from_pair]
+  apply Finset.sum_eq_zero
+  intro s _
+  cases r with
+  | none =>
+    cases t with
+    | none => exact False.elim (hrt rfl)
+    | some j =>
+      apply pairedCoeff_parity_zero N K a none s (some j) s j hN
+      by_cases hs : s = some j <;> simp [hs]
+  | some j =>
+    apply pairedCoeff_parity_zero N K a (some j) s t s j hN
+    have ht : t ≠ some j := Ne.symm hrt
+    by_cases hs : s = some j <;> simp [hs,ht]
+
+theorem pairedSingleMean_excited (N K : ℕ) (a : ℝ) (j : Fin K) :
+    pairedSingleMean N K a (some j) = 2*a^2/(1+a^2) :=
+  pairedOccupation_mean a j
+
+theorem pairedSingleMean_total (N K : ℕ) (a : ℝ) (hN : 2*K ≤ N) :
+    (∑ r, pairedSingleMean N K a r) = (N : ℝ) := by
+  classical
+  unfold pairedSingleMean
+  rw [Finset.sum_comm]
+  simp_rw [← Finset.mul_sum]
+  have h (S : Finset (Fin K)) :
+      (∑ r, (pairedOccupation N K S r : ℝ)) = (N : ℝ) := by
+    exact_mod_cast pairedOccupation_total N K S hN
+  simp_rw [h]
+  rw [← Finset.sum_mul, pairedAmplitude_normalized, one_mul]
+
+theorem pairedSingleMean_condensate (N K : ℕ) (a : ℝ) (hN : 2*K ≤ N) :
+    pairedSingleMean N K a none = (N : ℝ) -
+      (K : ℝ)*(2*a^2/(1+a^2)) := by
+  have h := pairedSingleMean_total N K a hN
+  rw [Fintype.sum_option] at h
+  simp_rw [pairedSingleMean_excited] at h
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul] at h
+  linarith
+
+end PC000597
+
+#print axioms PC000597.removeOccupation_total
+#print axioms PC000597.sum_pairCount
+#print axioms PC000597.singleReducedCoefficient_from_pair
+#print axioms PC000597.pairedSingle_diagonal
+#print axioms PC000597.pairedSingle_offdiagonal
+#print axioms PC000597.pairedSingleMean_excited
+#print axioms PC000597.pairedSingleMean_total
+#print axioms PC000597.pairedSingleMean_condensate
+
+namespace PC000597
+
+def pairedPairScaled (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K)) : ℝ :=
+  (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+    pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r s t w
+
+theorem sectorPair_swap_left {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m s r t w = sectorPair (N := N) n m r s t w := by
+  rw [sectorPair_formula n m s r t w hn hm,
+    sectorPair_formula n m r s t w hn hm,
+    pairRemainder_swap n s r,pairCount_swap n s r]
+  simp only [pairValid_swap n s r]
+
+theorem sectorPair_swap_right {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s w t = sectorPair (N := N) n m r s t w := by
+  rw [sectorPair_formula n m r s w t hn hm,
+    sectorPair_formula n m r s t w hn hm,
+    pairRemainder_swap m w t,pairCount_swap m w t]
+  simp only [pairValid_swap m w t]
+
+theorem pairedPairScaled_swap_left (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a s r t w = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_swap_left _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+theorem pairedPairScaled_swap_right (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a r s w t = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_swap_right _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+theorem pairedPairScaled_reverse (N K : ℕ) (a : ℝ) (r s t w : Option (Fin K)) :
+    pairedPairScaled N K a t w r s = pairedPairScaled N K a r s t w := by
+  unfold pairedPairScaled pairReducedCoefficient
+  congr 1
+  apply Finset.sum_congr rfl
+  intro b _
+  ring
+
+theorem pairedPairScaled_one_excited (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) none none none = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a (some j) none none none j hN (by simp),mul_zero]
+
+/-- Three excited slots always contain a mode whose parity changes. -/
+theorem pairedPairScaled_three_excited (N K : ℕ) (a : ℝ) (j k l : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a none (some j) (some k) (some l) = 0 := by
+  unfold pairedPairScaled
+  have hz : pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) none (some j) (some k) (some l) = 0 := by
+    by_cases hjk : j = k
+    · subst k
+      by_cases hjl : j = l
+      · subst l
+        apply pairedCoeff_parity_zero N K a none (some j) (some j) (some j) j hN
+        simp
+      · apply pairedCoeff_parity_zero N K a none (some j) (some j) (some l) l hN
+        simp [hjl]
+    · by_cases hjl : j = l
+      · subst l
+        apply pairedCoeff_parity_zero N K a none (some j) (some k) (some j) k hN
+        simp [hjk]
+      · apply pairedCoeff_parity_zero N K a none (some j) (some k) (some l) j hN
+        simp [Ne.symm hjk,Ne.symm hjl]
+  rw [hz,mul_zero]
+
+theorem pairedPairScaled_mixed_ne_zero (N K : ℕ) (a : ℝ) (j k : Fin K)
+    (hjk : j ≠ k) (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a none (some j) none (some k) = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a none (some j) none (some k) j hN
+    (by simp [Ne.symm hjk]),mul_zero]
+
+theorem pairedPairScaled_pair_ne_zero (N K : ℕ) (a : ℝ) (j k : Fin K)
+    (hjk : j ≠ k) (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) (some k) none none = 0 := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_parity_zero N K a (some j) (some k) none none j hN
+    (by simp [Ne.symm hjk]),mul_zero]
+
+theorem pairedPairScaled_diagonal (N K : ℕ) (a : ℝ) (r s : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a r s r s = pairedDiagonalSum (N+2) K a r s :=
+  pairedCoeff_diagonal N K a r s hN
+
+theorem pairedPairScaled_pair (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N+2) :
+    pairedPairScaled N K a (some j) (some j) none none =
+      pairedExcitationSum (N+2) K a j :=
+  pairedCoeff_pair_excitation N K a j hN
+
+/-- Real two-body integrals are unchanged when bra and ket are exchanged. -/
+theorem twoBodyOrbitalMatrix_reverse {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s t w : ι) :
+    twoBodyOrbitalMatrix u W t w r s = twoBodyOrbitalMatrix u W r s t w := by
+  unfold twoBodyOrbitalMatrix
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+theorem twoBodyOrbitalMatrix_coordinate_swap {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (hW : ∀ z, W z.swap = W z)
+    (r s t w : ι) :
+    twoBodyOrbitalMatrix u W s r w t = twoBodyOrbitalMatrix u W r s t w := by
+  unfold twoBodyOrbitalMatrix
+  let f (z : Position × Position) :=
+    W z * (u s z.1 * u w z.1) * (u r z.2 * u t z.2)
+  change (∫ z, f z ∂(volume.prod volume)) = _
+  rw [← integral_prod_swap]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  dsimp [f]
+  rw [hW]
+  ring
+
+/-- The off-diagonal pairing integral is exactly the exchange integral. -/
+theorem twoBodyOrbitalMatrix_pair_exchange {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s : ι) :
+    twoBodyOrbitalMatrix u W s s r r = twoBodyOrbitalMatrix u W r s s r := by
+  unfold twoBodyOrbitalMatrix
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+end PC000597
+
+#print axioms PC000597.sectorPair_swap_left
+#print axioms PC000597.sectorPair_swap_right
+#print axioms PC000597.pairedPairScaled_swap_left
+#print axioms PC000597.pairedPairScaled_swap_right
+#print axioms PC000597.pairedPairScaled_reverse
+#print axioms PC000597.pairedPairScaled_one_excited
+#print axioms PC000597.pairedPairScaled_three_excited
+#print axioms PC000597.pairedPairScaled_mixed_ne_zero
+#print axioms PC000597.pairedPairScaled_pair_ne_zero
+#print axioms PC000597.pairedPairScaled_diagonal
+#print axioms PC000597.pairedPairScaled_pair
+#print axioms PC000597.twoBodyOrbitalMatrix_reverse
+#print axioms PC000597.twoBodyOrbitalMatrix_coordinate_swap
+#print axioms PC000597.twoBodyOrbitalMatrix_pair_exchange
+namespace PC000597
 
 
-theorem two_qubit_counterexample :
-    HasCompactReversibles qubitSystem ∧ PureStateTransitive qubitSystem ∧
-    CreatesCorrelations qubitComposite ∧ ¬ EmbedsIntoQuantum qubitComposite :=
-  ⟨qubit_compact_group, qubit_pure_transitive, qubit_correlates, no_quantum_embedding⟩
+def pairedWeightedMatrix (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (r s t w : Option (Fin K)) : ℝ :=
+  pairedPairScaled N K a r s t w * twoBodyOrbitalMatrix u W r s t w
 
-end PC289Proof
-end
-end
+def pairedTwoBodyScaledSum (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  ∑ r : Option (Fin K), ∑ s : Option (Fin K), ∑ t : Option (Fin K),
+    ∑ w : Option (Fin K), pairedWeightedMatrix N K a u W r s t w
 
-#print axioms PC289Proof.two_qubit_counterexample
+def pairedExcitedOnlySum (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  ∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, ∑ m : Fin K,
+    pairedWeightedMatrix N K a u W (some j) (some k) (some l) (some m)
+
+
+/-- Exact 0001 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none none (some j)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a none (some j) none none,
+    pairedPairScaled_swap_left N K a (some j) none none none hN]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
+
+/-- Exact 0010 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none (some j) none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a (some j) none none none]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
+
+/-- Exact 0011 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none none (some j) (some k)) =
+    ∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_reverse N K a (some j) (some j) none none]
+    rw [pairedPairScaled_pair N K a j hN]
+    rw [twoBodyOrbitalMatrix_reverse u W (some j) (some j) none none,
+      twoBodyOrbitalMatrix_pair_exchange u W none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_reverse N K a (some j) (some k) none none]
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 0100 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none (some j) none none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_swap_left N K a (some j) none none none hN]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
+
+/-- Exact 0101 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) none (some k)) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 0110 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) none) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_right N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 0111 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0111 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_three_excited N K a j k l hN, zero_mul]
+
+/-- Exact 1000 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1000 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W (some j) none none none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
+
+/-- Exact 1001 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none none (some k)) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rw [twoBodyOrbitalMatrix_reverse u W none (some j) (some j) none]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 1010 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) none) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) (some j) none hN,
+      pairedPairScaled_swap_right N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rw [twoBodyOrbitalMatrix_coordinate_swap u W hW none (some j) none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) (some k) none hN,
+      pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 1011 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_swap_left N K a none (some j) (some k) (some l) hN]
+  rw [pairedPairScaled_three_excited N K a j k l hN, zero_mul]
+
+/-- Exact 1100 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none none) =
+    ∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_pair N K a j hN]
+    rw [twoBodyOrbitalMatrix_pair_exchange u W none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
+  · simp
+
+/-- Exact 1101 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a none (some l) (some j) (some k)]
+  rw [pairedPairScaled_three_excited N K a l j k hN, zero_mul]
+
+/-- Exact 1110 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a (some l) none (some j) (some k),
+    pairedPairScaled_swap_left N K a none (some l) (some j) (some k) hN]
+  rw [pairedPairScaled_three_excited N K a l j k hN, zero_mul]
+
+/-- All sixteen patterns in the exact four-orbital sum. -/
+theorem pairedTwoBodyScaledSum_split (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ) :
+    pairedTwoBodyScaledSum N K a u W =
+    (pairedWeightedMatrix N K a u W none none none none) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none none (some j)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none (some j) none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none none (some j) (some k)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none (some j) none none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) none (some k)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) (some l)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W (some j) none none none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none none (some k)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) (some l)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none (some l)) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, ∑ m : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) (some m)) := by
+  unfold pairedTwoBodyScaledSum
+  simp only [Fintype.sum_option, Finset.sum_add_distrib]
+  ring
+
+/-- Exact finite-N decomposition into condensate, direct, exchange,
+    pair excitation, and purely excited interaction terms. -/
+theorem pairedTwoBodyScaledSum_decomposition (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    pairedTwoBodyScaledSum N K a u W =
+      pairedDiagonalSum (N+2) K a none none * twoBodyOrbitalMatrix u W none none none none +
+      2 * (∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) +
+      2 * (∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      2 * (∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      pairedExcitedOnlySum N K a u W := by
+  rw [pairedTwoBodyScaledSum_split]
+  rw [pairedWeightedMatrix_sum_0001 N K a u W hN,
+    pairedWeightedMatrix_sum_0010 N K a u W hN,
+    pairedWeightedMatrix_sum_0011 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0100 N K a u W hN,
+    pairedWeightedMatrix_sum_0101 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0110 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0111 N K a u W hN,
+    pairedWeightedMatrix_sum_1000 N K a u W hN,
+    pairedWeightedMatrix_sum_1001 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1010 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1011 N K a u W hN,
+    pairedWeightedMatrix_sum_1100 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1101 N K a u W hN,
+    pairedWeightedMatrix_sum_1110 N K a u W hN]
+  unfold pairedExcitedOnlySum
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_diagonal N K a none none hN]
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairedTwoBodyScaledSum_split
+#print axioms PC000597.pairedTwoBodyScaledSum_decomposition
+
+namespace PC000597
+
+def configurationPerm {N : ℕ} (σ : Equiv.Perm (Fin N)) :
+    Configuration N ≃ᵐ Configuration N :=
+  MeasurableEquiv.piCongrLeft (fun _ : Fin N => Position) σ.symm
+
+theorem configurationPerm_apply {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (x : Configuration N) : configurationPerm σ x = x ∘ σ := by
+  funext i
+  have h := MeasurableEquiv.piCongrLeft_apply_apply
+    σ.symm (β := fun _ : Fin N => Position) x (σ i)
+  simpa [configurationPerm,Function.comp_def] using h
+
+theorem configurationPerm_measurePreserving {N : ℕ} (σ : Equiv.Perm (Fin N)) :
+    MeasurePreserving (configurationPerm σ) volume volume :=
+  volume_measurePreserving_piCongrLeft (fun _ : Fin N => Position) σ.symm
+
+/-- The actual configuration-space integral is invariant under relabeling. -/
+theorem configuration_integral_perm {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (f : Configuration N → ℝ) :
+    (∫ x, f (x ∘ σ)) = ∫ x, f x := by
+  have h := (configurationPerm_measurePreserving σ).integral_comp' f
+  simpa only [configurationPerm_apply] using h
+
+theorem configuration_integrable_perm {N : ℕ} (σ : Equiv.Perm (Fin N))
+    (f : Configuration N → ℝ) (hf : Integrable f volume) :
+    Integrable (fun x => f (x ∘ σ)) volume := by
+  have h := (configurationPerm_measurePreserving σ).integrable_comp_of_integrable hf
+  change Integrable (fun x => f (configurationPerm σ x)) volume at h
+  simpa only [configurationPerm_apply] using h
+
+/-- A permutation maps any ordered pair of distinct labels to any other. -/
+theorem exists_perm_pair {N : ℕ} (i j k l : Fin N)
+    (hij : i ≠ j) (hkl : k ≠ l) :
+    ∃ σ : Equiv.Perm (Fin N), σ i = k ∧ σ j = l := by
+  let τ := Equiv.swap i k
+  have hi : τ i = k := Equiv.swap_apply_left _ _
+  have hj : τ j ≠ k := by
+    rw [← hi]
+    exact fun h => hij (τ.injective h).symm
+  let υ := Equiv.swap (τ j) l
+  refine ⟨υ * τ, ?_, ?_⟩
+  · change υ (τ i) = k
+    rw [hi]
+    exact Equiv.swap_apply_of_ne_of_ne (Ne.symm hj) hkl
+  · change υ (τ j) = l
+    exact Equiv.swap_apply_left _ _
+
+/-- In a symmetric state all ordered distinct-particle pair expectations
+    are exactly equal as configuration-space integrals. -/
+theorem symmetric_pair_integral_eq {N : ℕ} (φ : Configuration N → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (i j k l : Fin N) (hij : i ≠ j) (hkl : k ≠ l) :
+    (∫ x, W (x i,x j) * (φ x)^2) =
+      ∫ x, W (x k,x l) * (φ x)^2 := by
+  obtain ⟨σ,hi,hj⟩ := exists_perm_pair i j k l hij hkl
+  have h := configuration_integral_perm σ
+    (fun x => W (x i,x j) * (φ x)^2)
+  simpa only [Function.comp_apply,hi,hj,hφ] using h.symm
+
+theorem symmetric_pair_integrable {N : ℕ} (φ : Configuration N → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (i j k l : Fin N) (hij : i ≠ j) (hkl : k ≠ l)
+    (h : Integrable (fun x => W (x i,x j) * (φ x)^2) volume) :
+    Integrable (fun x => W (x k,x l) * (φ x)^2) volume := by
+  obtain ⟨σ,hi,hj⟩ := exists_perm_pair i j k l hij hkl
+  have hp := configuration_integrable_perm σ
+    (fun x => W (x i,x j) * (φ x)^2) h
+  simpa only [Function.comp_apply,hi,hj,hφ] using hp
+
+/-- Exact combinatorial factor for the unordered electron pairs. -/
+theorem unordered_pair_sum_const (N : ℕ) (C : ℝ) :
+    (∑ i : Fin N, ∑ j : Fin N, if i < j then C else 0) =
+      (N : ℝ)*((N : ℝ)-1)/2*C := by
+  classical
+  let S := ∑ i : Fin N, ∑ j : Fin N, if i < j then C else 0
+  have hswap : (∑ i : Fin N, ∑ j : Fin N, if j < i then C else 0) = S := by
+    exact Finset.sum_comm
+  have hterm (i j : Fin N) :
+      (if i < j then C else 0) + (if j < i then C else 0) =
+      (if i = j then 0 else C) := by
+    rcases lt_trichotomy i j with h|h|h
+    · simp [h,ne_of_lt h,not_lt_of_ge h.le]
+    · subst j; simp
+    · simp [h,ne_of_gt h,not_lt_of_ge h.le]
+  have hrow (i : Fin N) : (∑ j : Fin N, if i = j then 0 else C) =
+      ((N : ℝ)-1)*C := by
+    have hdiag : (∑ j : Fin N, if i = j then C else 0) = C := by
+      rw [Finset.sum_eq_single i]
+      · simp
+      · intro j _ hj
+        simp [Ne.symm hj]
+      · simp
+    have h : (∑ j : Fin N, if i = j then 0 else C) +
+        (∑ j : Fin N, if i = j then C else 0) = ∑ _ : Fin N, C := by
+      rw [← Finset.sum_add_distrib]
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases he : i = j <;> simp [he]
+    rw [hdiag] at h
+    simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul] at h
+    linarith
+  have hdouble : S + S = (N : ℝ)*((N : ℝ)-1)*C := by
+    calc
+      _ = S + (∑ i : Fin N, ∑ j : Fin N, if j < i then C else 0) := by rw [hswap]
+      _ = ∑ i : Fin N, ∑ j : Fin N,
+          ((if i < j then C else 0) + (if j < i then C else 0)) := by
+        unfold S
+        simp only [Finset.sum_add_distrib]
+      _ = ∑ i : Fin N, ∑ j : Fin N, if i = j then 0 else C := by simp_rw [hterm]
+      _ = _ := by
+        simp_rw [hrow]
+        simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+        ring
+  change S = _
+  linarith
+
+/-- The actual expectation of the complete electron-electron term is the
+    first-pair matrix element multiplied by N(N-1)/2. -/
+theorem symmetric_twobody_energy {N : ℕ} (φ : Configuration (N+2) → ℝ)
+    (W : Position × Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin (N+2))) x, φ (x ∘ σ) = φ x)
+    (hi : Integrable (fun x => W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) volume) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) * (φ x)^2) =
+      (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)/2) *
+      (∫ x : Configuration (N+2), W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) := by
+  classical
+  let j₀ := Fin.succ (0 : Fin (N+1))
+  have hne : (0 : Fin (N+2)) ≠ j₀ := by simp [j₀]
+  let f (i j : Fin (N+2)) (x : Configuration (N+2)) :=
+    if i < j then W (x i,x j)*(φ x)^2 else 0
+  have hf (i j : Fin (N+2)) : Integrable (f i j) volume := by
+    by_cases h : i < j
+    · simpa [f,h] using symmetric_pair_integrable φ W hφ 0 j₀ i j hne (ne_of_lt h) hi
+    · simp [f,h]
+  have he (x : Configuration (N+2)) :
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) * (φ x)^2 =
+      ∑ i : Fin (N+2), ∑ j : Fin (N+2), f i j x := by
+    simp_rw [Finset.sum_mul]
+    apply Finset.sum_congr rfl
+    intro i _
+    apply Finset.sum_congr rfl
+    intro j _
+    by_cases h : i < j <;> simp [f,h]
+  let C := ∫ x : Configuration (N+2), W (x 0,x j₀) * (φ x)^2
+  calc
+    _ = ∫ x, ∑ i, ∑ j, f i j x := by simp_rw [he]
+    _ = ∑ i, ∫ x, ∑ j, f i j x := by
+      apply integral_finsetSum
+      intro i _
+      exact integrable_finsetSum _ fun j _ => hf i j
+    _ = ∑ i, ∑ j, ∫ x, f i j x := by
+      apply Finset.sum_congr rfl
+      intro i _
+      exact integral_finsetSum _ fun j _ => hf i j
+    _ = ∑ i : Fin (N+2), ∑ j : Fin (N+2), if i < j then C else 0 := by
+      apply Finset.sum_congr rfl
+      intro i _
+      apply Finset.sum_congr rfl
+      intro j _
+      by_cases h : i < j
+      · simp only [f,h,if_true]
+        exact symmetric_pair_integral_eq φ W hφ i j 0 j₀ (ne_of_lt h) hne
+      · simp [f,h]
+    _ = _ := by
+      rw [unordered_pair_sum_const]
+      push_cast
+      dsimp [C,j₀]
+      ring
+
+end PC000597
+
+#print axioms PC000597.configurationPerm_apply
+#print axioms PC000597.configurationPerm_measurePreserving
+#print axioms PC000597.configuration_integral_perm
+#print axioms PC000597.configuration_integrable_perm
+#print axioms PC000597.exists_perm_pair
+#print axioms PC000597.symmetric_pair_integral_eq
+#print axioms PC000597.symmetric_pair_integrable
+#print axioms PC000597.unordered_pair_sum_const
+#print axioms PC000597.symmetric_twobody_energy
+
+namespace PC000597
+
+def pairedCondensateBackground (N K : ℕ) (a : ℝ) : ℝ :=
+  pairedDiagonalSum N K a none none -
+    2*(N : ℝ)*pairedSingleMean N K a none + (N : ℝ)^2
+
+def pairedMixedBackground (N K : ℕ) (a : ℝ) (j : Fin K) : ℝ :=
+  pairedDiagonalSum N K a none (some j) -
+    (N : ℝ)*pairedSingleMean N K a (some j)
+
+theorem cast_mul_pred (n : ℕ) :
+    (n : ℝ)*((n-1 : ℕ) : ℝ) = (n : ℝ)*((n : ℝ)-1) := by
+  cases n with
+  | zero => simp
+  | succ n => simp [Nat.cast_succ] <;> ring
+
+theorem pairedCondensateBackground_exact (N K : ℕ) (a : ℝ)
+    (hN : 2*K ≤ N) :
+    pairedCondensateBackground N K a =
+      (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 *
+          (((2*S.card : ℕ) : ℝ)^2 + ((2*S.card : ℕ) : ℝ))) -
+      (N : ℝ) := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let p (S : Finset (Fin K)) := (pairedAmplitude a S)^2
+  let m (S : Finset (Fin K)) : ℝ := (2*S.card : ℕ)
+  let n₀ (S : Finset (Fin K)) : ℝ := (N-2*S.card : ℕ)
+  have hp : ∑ S ∈ P, p S = 1 := pairedAmplitude_normalized K a
+  have hterm (S : Finset (Fin K)) : n₀ S = (N : ℝ)-m S := by
+    have hcard : S.card ≤ K := by simpa using S.card_le_univ
+    have hsub : 2*S.card ≤ N := by omega
+    dsimp [n₀,m]
+    rw [Nat.cast_sub hsub]
+  have hd : pairedDiagonalSum N K a none none =
+      ∑ S ∈ P, p S*(n₀ S*(n₀ S-1)) := by
+    unfold pairedDiagonalSum
+    apply Finset.sum_congr rfl
+    intro S _
+    simp only [pairCount,removeOccupation,pairedOccupation,if_true,p,n₀,cast_mul_pred]
+  have hs : pairedSingleMean N K a none = ∑ S ∈ P, p S*n₀ S := rfl
+  have hsum (C : ℝ) : (∑ S ∈ P, p S*C) = C := by
+    rw [← Finset.sum_mul,hp,one_mul]
+  unfold pairedCondensateBackground
+  rw [hd,hs]
+  calc
+    _ = ∑ S ∈ P, p S*(n₀ S*(n₀ S-1)-2*(N : ℝ)*n₀ S+(N : ℝ)^2) := by
+      simp_rw [mul_add,mul_sub,Finset.sum_add_distrib,Finset.sum_sub_distrib]
+      have hm : (∑ S ∈ P, p S*(2*(N : ℝ)*n₀ S)) =
+          2*(N : ℝ)*(∑ S ∈ P, p S*n₀ S) := by
+        rw [Finset.mul_sum]
+        apply Finset.sum_congr rfl
+        intro S _
+        ring
+      rw [hm,hsum]
+    _ = ∑ S ∈ P, p S*(m S^2+m S-(N : ℝ)) := by
+      apply Finset.sum_congr rfl
+      intro S _
+      rw [hterm]
+      ring
+    _ = _ := by
+      simp_rw [mul_sub,Finset.sum_sub_distrib]
+      rw [hsum]
+
+theorem pairedMixedBackground_exact (N K : ℕ) (a : ℝ) (j : Fin K)
+    (hN : 2*K ≤ N) :
+    pairedMixedBackground N K a j =
+      -(∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 * ((2*S.card : ℕ) : ℝ) *
+          ((if j ∈ S then 2 else 0 : ℕ) : ℝ)) := by
+  classical
+  unfold pairedMixedBackground pairedDiagonalSum pairedSingleMean
+  rw [Finset.mul_sum,← Finset.sum_sub_distrib,← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro S _
+  have hcard : S.card ≤ K := by simpa using S.card_le_univ
+  have hsub : 2*S.card ≤ N := by omega
+  have hne : (none : Option (Fin K)) ≠ some j := by simp
+  simp only [pairCount,removeOccupation,pairedOccupation,if_neg hne,Nat.sub_zero]
+  rw [Nat.cast_sub hsub]
+  ring
+
+/-- The exact N² cancellation leaves minus one condensate self-energy unit
+    per particle, rather than an uncontrolled O(N²) error. -/
+theorem pairedCondensateBackground_tendsto (K : ℕ) (a : ℝ) :
+    Tendsto (fun N : ℕ => pairedCondensateBackground N K a / (N : ℝ))
+      atTop (𝓝 (-1)) := by
+  let C := ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        (pairedAmplitude a S)^2 *
+          (((2*S.card : ℕ) : ℝ)^2 + ((2*S.card : ℕ) : ℝ))
+  have h : Tendsto (fun N : ℕ => C/(N : ℝ)-1) atTop (𝓝 (-1)) := by
+    simpa only [zero_sub] using
+      (tendsto_const_div_atTop_nhds_zero_nat C).sub
+        (tendsto_const_nhds (x := (1 : ℝ)))
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (max (2*K) 1)] with N hN
+  have hsize : 2*K ≤ N := (le_max_left _ _).trans hN
+  have hn : (N : ℝ) ≠ 0 := by
+    have h : 0 < N := lt_of_lt_of_le Nat.zero_lt_one ((le_max_right _ _).trans hN)
+    exact_mod_cast (Nat.ne_of_gt h)
+  rw [pairedCondensateBackground_exact N K a hsize]
+  change C/(N : ℝ)-1 = (C-(N : ℝ))/(N : ℝ)
+  rw [sub_div,div_self hn]
+
+theorem pairedMixedBackground_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedMixedBackground N K a j / (N : ℝ))
+      atTop (𝓝 0) := by
+  let C := -(∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * ((2*S.card : ℕ) : ℝ) *
+      ((if j ∈ S then 2 else 0 : ℕ) : ℝ))
+  apply (tendsto_const_div_atTop_nhds_zero_nat C).congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedMixedBackground_exact N K a j hN]
+
+/-- For a fixed pair of excited slots the remainder's condensate entry is
+    untouched. Equality of two remainders is independent of total N once
+    every chosen sector is feasible. -/
+theorem excitedRemainder_eq_iff (N M K : ℕ) (S T : Finset (Fin K))
+    (j k l m : Fin K) (hN : 2*K ≤ N) (hM : 2*K ≤ M) :
+    pairRemainder (pairedOccupation N K S) (some j) (some k) =
+      pairRemainder (pairedOccupation N K T) (some l) (some m) ↔
+    pairRemainder (pairedOccupation M K S) (some j) (some k) =
+      pairRemainder (pairedOccupation M K T) (some l) (some m) := by
+  have hs : S.card ≤ K := by simpa using S.card_le_univ
+  have ht : T.card ≤ K := by simpa using T.card_le_univ
+  constructor <;> intro he <;> funext i <;> cases i with
+  | none =>
+    have hh := congrFun he none
+    simp only [pairRemainder,removeOccupation,pairedOccupation] at hh ⊢
+    simp at hh ⊢
+    omega
+  | some i =>
+    have hh := congrFun he (some i)
+    exact hh
+
+/-- All-excited sector matrix coefficients are constant for sufficiently
+    large total particle number. No asymptotic estimate is assumed. -/
+theorem pairedSector_excited_const (N M K : ℕ) (S T : Finset (Fin K))
+    (j k l m : Fin K) (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    sectorPair (N := N) (pairedOccupation (N+2) K S)
+      (pairedOccupation (N+2) K T) (some j) (some k) (some l) (some m) =
+    sectorPair (N := M) (pairedOccupation (M+2) K S)
+      (pairedOccupation (M+2) K T) (some j) (some k) (some l) (some m) := by
+  rw [sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN),
+    sectorPair_formula _ _ _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hM)
+    (pairedOccupation_multiplicity_pos _ _ T hM)]
+  have h := excitedRemainder_eq_iff (N+2) (M+2) K S T j k l m hN hM
+  simp only [h,pairValid,pairCount,removeOccupation,pairedOccupation] <;> rfl
+
+theorem pairedPairScaled_excited_const (N M K : ℕ) (a : ℝ)
+    (j k l m : Fin K) (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    pairedPairScaled N K a (some j) (some k) (some l) (some m) =
+      pairedPairScaled M K a (some j) (some k) (some l) (some m) := by
+  unfold pairedPairScaled
+  rw [pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [pairedSector_excited_const N M K S T j k l m hN hM]
+
+theorem pairedExcitedOnlySum_const (N M K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) (hM : 2*K ≤ M+2) :
+    pairedExcitedOnlySum N K a u W = pairedExcitedOnlySum M K a u W := by
+  unfold pairedExcitedOnlySum pairedWeightedMatrix
+  apply Finset.sum_congr rfl
+  intro j _
+  apply Finset.sum_congr rfl
+  intro k _
+  apply Finset.sum_congr rfl
+  intro l _
+  apply Finset.sum_congr rfl
+  intro m _
+  rw [pairedPairScaled_excited_const N M K a j k l m hN hM]
+
+theorem pairedExcitedOnlySum_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) :
+    Tendsto (fun N : ℕ => pairedExcitedOnlySum N K a u W / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 0) := by
+  let C := pairedExcitedOnlySum (2*K) K a u W
+  have h := (tendsto_const_div_atTop_nhds_zero_nat C).comp (tendsto_add_atTop_nat 2)
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  have hsize : 2*K ≤ N+2 := by omega
+  change C / ((N+2 : ℕ) : ℝ) = _
+  rw [pairedExcitedOnlySum_const N (2*K) K a u W hsize (by omega)]
+
+end PC000597
+
+#print axioms PC000597.cast_mul_pred
+#print axioms PC000597.pairedCondensateBackground_exact
+#print axioms PC000597.pairedMixedBackground_exact
+#print axioms PC000597.pairedCondensateBackground_tendsto
+#print axioms PC000597.pairedMixedBackground_tendsto
+#print axioms PC000597.excitedRemainder_eq_iff
+#print axioms PC000597.pairedSector_excited_const
+#print axioms PC000597.pairedPairScaled_excited_const
+#print axioms PC000597.pairedExcitedOnlySum_const
+#print axioms PC000597.pairedExcitedOnlySum_tendsto
+
+namespace PC000597
+
+/-- The finite scalar expression for the continuous-background Coulomb
+    energy. Its equality to the actual configuration integral is proved
+    separately, using the one- and two-body reductions. -/
+def pairedBackgroundScalar (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  pairedTwoBodyScaledSum N K a u W / 2 -
+    ((N+2 : ℕ) : ℝ) * (∑ r : Option (Fin K),
+      pairedSingleMean (N+2) K a r * twoBodyOrbitalMatrix u W none r none r) +
+    ((N+2 : ℕ) : ℝ)^2/2 * twoBodyOrbitalMatrix u W none none none none
+
+theorem pairedBackgroundScalar_decomposition (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    pairedBackgroundScalar N K a u W =
+      pairedCondensateBackground (N+2) K a *
+        twoBodyOrbitalMatrix u W none none none none/2 +
+      (∑ j : Fin K, pairedMixedBackground (N+2) K a j *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) +
+      (∑ j : Fin K,
+        (pairedDiagonalSum (N+2) K a none (some j) +
+          pairedExcitationSum (N+2) K a j) *
+          twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      pairedExcitedOnlySum N K a u W/2 := by
+  unfold pairedBackgroundScalar
+  rw [pairedTwoBodyScaledSum_decomposition N K a u W hW hN,Fintype.sum_option]
+  unfold pairedCondensateBackground pairedMixedBackground
+  simp_rw [add_mul,sub_mul,Finset.sum_add_distrib,Finset.sum_sub_distrib]
+  have h : (∑ j : Fin K, ((N+2 : ℕ) : ℝ) *
+      pairedSingleMean (N+2) K a (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) =
+      ((N+2 : ℕ) : ℝ) * ∑ j : Fin K, pairedSingleMean (N+2) K a (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  rw [h]
+  ring
+
+/-- The full finite-mode Coulomb energy limit, including the subtraction
+    of the continuous background and every four-index interaction channel.
+    This is equation (9) of the working proof, at the reduced-matrix level. -/
+theorem pairedBackgroundScalar_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) :
+    Tendsto (fun N : ℕ => pairedBackgroundScalar N K a u W / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (-(twoBodyOrbitalMatrix u W none none none none)/2 -
+        ((Real.sqrt 2*a-2*a^2)/(1+a^2)) *
+          ∑ j : Fin K, twoBodyOrbitalMatrix u W none (some j) (some j) none)) := by
+  let D := twoBodyOrbitalMatrix u W none none none none
+  let d (j : Fin K) := twoBodyOrbitalMatrix u W none (some j) none (some j)
+  let X (j : Fin K) := twoBodyOrbitalMatrix u W none (some j) (some j) none
+  let β := (Real.sqrt 2*a-2*a^2)/(1+a^2)
+  have h₀ : Tendsto (fun N : ℕ =>
+      (pairedCondensateBackground (N+2) K a / ((N+2 : ℕ) : ℝ))*D/2)
+      atTop (𝓝 (-D/2)) := by
+    have h := (pairedCondensateBackground_tendsto K a).comp (tendsto_add_atTop_nat 2)
+    simpa only [Function.comp_def,neg_mul,one_mul] using (h.mul (tendsto_const_nhds (x := D))).div_const 2
+  have hd (j : Fin K) : Tendsto (fun N : ℕ =>
+      (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
+      atTop (𝓝 0) := by
+    have h := (pairedMixedBackground_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    simpa only [Function.comp_def,zero_mul] using h.mul (tendsto_const_nhds (x := d j))
+  have hs : Tendsto (fun N : ℕ =>
+      ∑ j : Fin K, (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
+      atTop (𝓝 0) := by
+    simpa only [Finset.sum_const_zero] using tendsto_finsetSum Finset.univ (fun j _ => hd j)
+  have hx (j : Fin K) : Tendsto (fun N : ℕ =>
+      (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+       pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ))*X j)
+      atTop (𝓝 (-β*X j)) := by
+    have h₁ := (pairedDiagonalSum_condensate_excited_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    have h₂ := (pairedExcitationSum_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    have he : 2*a^2/(1+a^2)+(-Real.sqrt 2*a/(1+a^2)) = -β := by
+      dsimp [β]
+      ring
+    rw [← he]
+    exact (h₁.add h₂).mul (tendsto_const_nhds (x := X j))
+  have hxs : Tendsto (fun N : ℕ => ∑ j : Fin K,
+      (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+       pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ))*X j)
+      atTop (𝓝 (-β*∑ j, X j)) := by
+    rw [Finset.mul_sum]
+    exact tendsto_finsetSum Finset.univ (fun j _ => hx j)
+  have hrest : Tendsto (fun N : ℕ => pairedExcitedOnlySum N K a u W /
+      ((N+2 : ℕ) : ℝ)/2) atTop (𝓝 0) := by
+    simpa using (pairedExcitedOnlySum_tendsto K a u W).div_const 2
+  have h := ((h₀.add hs).add hxs).add hrest
+  simp only [add_zero] at h
+  change Tendsto _ atTop (𝓝 (-D/2-β*∑ j, X j))
+  rw [sub_eq_add_neg, ← neg_mul]
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedBackgroundScalar_decomposition N K a u W hW (by omega)]
+  simp only [add_div,Finset.sum_div]
+  dsimp [D,d,X]
+  have hd' : (∑ j : Fin K, pairedMixedBackground (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) / ((N+2 : ℕ) : ℝ)) =
+      ∑ j : Fin K, (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ)) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hx' : (∑ j : Fin K,
+      (pairedDiagonalSum (N+2) K a none (some j)+pairedExcitationSum (N+2) K a j) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none / ((N+2 : ℕ) : ℝ)) =
+      ∑ j : Fin K, (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+        pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ)) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  rw [hd',hx']
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairedBackgroundScalar_decomposition
+#print axioms PC000597.pairedBackgroundScalar_tendsto
+
+namespace PC000597
+
+/-- Explicit extraction of the first two particle coordinates and all
+    remaining spectator coordinates. It preserves the actual product volume. -/
+theorem configurationSplitPair_measurePreserving (n : ℕ) :
+    MeasurePreserving
+      (fun x : Configuration (n+2) =>
+        ((x 0,x (Fin.succ (0 : Fin (n+1)))),
+          fun i : Fin n => x i.succ.succ)) volume volume := by
+  let e₁ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+2) => Position) 0
+  let e₂ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+1) => Position) 0
+  let e₃ := MeasurableEquiv.prodCongr (MeasurableEquiv.refl Position) e₂
+  let e₄ : (Position × Position) × Configuration n ≃ᵐ
+      Position × (Position × Configuration n) := MeasurableEquiv.prodAssoc
+  have h₁ : MeasurePreserving e₁ := volume_preserving_piFinSuccAbove _ _
+  have h₂ : MeasurePreserving e₂ := volume_preserving_piFinSuccAbove _ _
+  have h₃ : MeasurePreserving e₃ :=
+    MeasurePreserving.prod (MeasurePreserving.id volume) h₂
+  have h₄ : MeasurePreserving e₄ :=
+    measurePreserving_prodAssoc volume volume volume
+  have hp := (h₁.trans h₃).trans h₄.symm
+  convert hp using 1
+  funext x
+  change ((x 0,x (Fin.succ (0 : Fin (n+1)))), fun i : Fin n => x i.succ.succ) =
+    e₄.symm (e₃ (e₁ x))
+  rfl
+
+/-- A locally integrable pair kernel remains locally integrable on the
+    complete finite configuration space. -/
+theorem pairKernel_configuration_locallyIntegrable (n : ℕ)
+    (W : Position × Position → ℝ)
+    (hW : LocallyIntegrable W (volume.prod volume)) :
+    LocallyIntegrable (fun x : Configuration (n+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (n+1))))) volume := by
+  let f (x : Configuration (n+2)) : (Position × Position) × Configuration n :=
+    ((x 0,x (Fin.succ (0 : Fin (n+1)))), fun i : Fin n => x i.succ.succ)
+  have hf : Continuous f := by dsimp [f]; fun_prop
+  have hW' : LocallyIntegrable (fun z : (Position × Position) × Configuration n => W z.1)
+      volume := localIntegrable_prod_fst hW
+  exact localIntegrable_measurePreserving_comp (f := f)
+    (g := fun z : (Position × Position) × Configuration n => W z.1)
+    hf (configurationSplitPair_measurePreserving n) hW'
+
+theorem orbitalTensor_hasCompactSupport {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι) (K : Set Position) (hK : IsCompact K)
+    (hz : ∀ j x, x ∉ K → u j x = 0) :
+    HasCompactSupport (orbitalTensor u a) := by
+  apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+  intro x hx
+  have h : ∃ i : Fin N, x i ∉ K := by
+    by_contra! hh
+    apply hx
+    exact fun i _ => hh i
+  obtain ⟨i,hi⟩ := h
+  unfold orbitalTensor
+  exact Finset.prod_eq_zero (Finset.mem_univ i) (hz (a i) (x i) hi)
+
+theorem orbitalTensor_continuous {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι) (hu : ∀ j, Continuous (u j)) :
+    Continuous (orbitalTensor u a) := by
+  unfold orbitalTensor
+  fun_prop
+
+/-- Discharge the integrability hypothesis of the reduced two-body theorem
+    for any locally integrable pair kernel, in particular the exact Coulomb
+    kernel, using compact support of the actual product orbitals. -/
+theorem orbitalTensor_twobody_integrable (n : ℕ) {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ) (hW : LocallyIntegrable W (volume.prod volume))
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ K → u j x = 0) :
+    Integrable (fun x : Configuration (n+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (n+1)))) *
+        orbitalTensor u a x * orbitalTensor u b x) volume := by
+  have hf : Continuous (fun x => orbitalTensor u a x * orbitalTensor u b x) :=
+    (orbitalTensor_continuous u a hu).mul (orbitalTensor_continuous u b hu)
+  have hc : HasCompactSupport (fun x => orbitalTensor u a x * orbitalTensor u b x) :=
+    (orbitalTensor_hasCompactSupport u a K hK hz).mul_right
+  have h := LocallyIntegrable.integrable_smul_right_of_hasCompactSupport
+    (pairKernel_configuration_locallyIntegrable n W hW) hf hc
+  simpa only [smul_eq_mul,mul_assoc] using h
+
+theorem linearTensor_twobody_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume) :
+    Integrable (fun x : Configuration (N+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) volume := by
+  classical
+  let f (a b : Fin (N+2) → ι) (x : Configuration (N+2)) : ℝ :=
+    (c a*d b)*(W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x)
+  have he (x : Configuration (N+2)) :
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x =
+        ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [mul_assoc,Finset.sum_mul_sum,Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro a _
+  apply integrable_finsetSum
+  intro b _
+  exact (hi a b).const_mul _
+
+/-- The complete actual two-electron repulsion of the paired spatial state
+    equals half the reduced matrix sum, with the true Coulomb singularity
+    admitted through the previous integrability theorem. -/
+theorem pairedSpatialState_twobody_energy (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ)
+    (W : Position × Position → ℝ)
+    (hW : LocallyIntegrable W (volume.prod volume))
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) *
+          (pairedSpatialState (N+2) K u a x)^2) =
+      pairedTwoBodyScaledSum N K a u W / 2 := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have hi (b d : Fin (N+2) → Option (Fin K)) :
+      Integrable (fun x : Configuration (N+2) =>
+        W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u b x * orbitalTensor u d x) volume :=
+    orbitalTensor_twobody_integrable N u b d W hW L hL hu hz
+  have hf : Integrable (fun x : Configuration (N+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) volume := by
+    have h := linearTensor_twobody_integrable u W c c hi
+    simpa only [φ,c,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using h
+  rw [symmetric_twobody_energy φ W (pairedSpatialState_symmetric (N+2) K u a) hf]
+  have hfirst : (∫ x : Configuration (N+2),
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) =
+      ∑ r : Option (Fin K), ∑ s : Option (Fin K), ∑ t : Option (Fin K), ∑ w : Option (Fin K),
+        pairReducedCoefficient (N := N) c c r s t w *
+          twoBodyOrbitalMatrix u W r s t w := by
+    simpa only [φ,c,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using
+      linearTensor_twobody_reduced u W c c hi ho
+  rw [hfirst]
+  unfold pairedTwoBodyScaledSum pairedWeightedMatrix pairedPairScaled
+  simp only [Finset.mul_sum,Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro s _
+  apply Finset.sum_congr rfl
+  intro t _
+  apply Finset.sum_congr rfl
+  intro w _
+  dsimp [c]
+  ring
+
+end PC000597
+
+#print axioms PC000597.configurationSplitPair_measurePreserving
+#print axioms PC000597.pairKernel_configuration_locallyIntegrable
+#print axioms PC000597.orbitalTensor_hasCompactSupport
+#print axioms PC000597.orbitalTensor_continuous
+#print axioms PC000597.orbitalTensor_twobody_integrable
+#print axioms PC000597.linearTensor_twobody_integrable
+#print axioms PC000597.pairedSpatialState_twobody_energy
+
+namespace PC000597
+
+/-- A product state with an arbitrary replacement of the first orbital.
+    This covers multiplication by a potential and differentiation of the
+    first particle, with the same spectator orbital family. -/
+def headTensor {N : ℕ} {ι : Type*}
+    (u v : ι → Position → ℝ) (r : ι) (b : Fin N → ι)
+    (x : Configuration (N+1)) : ℝ :=
+  v r (x 0) * orbitalTensor u b (fun i => x i.succ)
+
+theorem headTensor_eq_orbitalTensor {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (r : ι) (b : Fin N → ι) (x : Configuration (N+1)) :
+    headTensor u u r b x = orbitalTensor u (Fin.cons r b) x := by
+  unfold headTensor orbitalTensor
+  rw [Fin.prod_univ_succ]
+  simp only [Fin.cons_zero,Fin.cons_succ]
+
+theorem headTensor_overlap {N : ℕ} {ι : Type*}
+    (u v w : ι → Position → ℝ) (r t : ι) (b d : Fin N → ι) :
+    (∫ x : Configuration (N+1), headTensor u v r b x * headTensor u w t d x) =
+      (∫ y, v r y * w t y) * (∫ x, orbitalTensor u b x * orbitalTensor u d x) := by
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (N+1) => Position) 0
+  have h : MeasurePreserving e := volume_preserving_piFinSuccAbove _ _
+  let F (z : Position × Configuration N) :=
+    (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2)
+  calc
+    _ = ∫ x : Configuration (N+1), F (e x) := by
+      apply integral_congr_ae
+      filter_upwards [] with x
+      change headTensor u v r b x * headTensor u w t d x =
+        (v r (x 0) * w t (x 0)) *
+          (orbitalTensor u b (fun i => x i.succ) *
+            orbitalTensor u d (fun i => x i.succ))
+      unfold headTensor
+      ring
+    _ = ∫ z : Position × Configuration N, F z := h.integral_comp' F
+    _ = _ := by
+      change (∫ z : Position × Configuration N,
+        (v r z.1 * w t z.1) * (orbitalTensor u b z.2 * orbitalTensor u d z.2)
+          ∂(volume.prod volume)) = _
+      exact integral_prod_mul (fun y : Position => v r y * w t y)
+        (fun x : Configuration N => orbitalTensor u b x * orbitalTensor u d x)
+
+theorem headTensor_product_integrable {N : ℕ} {ι : Type*}
+    (u v w : ι → Position → ℝ) (r t : ι) (b d : Fin N → ι)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : Integrable (fun y => v r y * w t y) volume) :
+    Integrable (fun x : Configuration (N+1) =>
+      headTensor u v r b x * headTensor u w t d x) volume := by
+  let e := MeasurableEquiv.piFinSuccAbove (fun _ : Fin (N+1) => Position) 0
+  have h : MeasurePreserving e := volume_preserving_piFinSuccAbove _ _
+  have hp := hv.mul_prod (orbitalTensor_product_integrable u b d hi)
+  have hc := h.integrable_comp_of_integrable hp
+  apply hc.congr
+  filter_upwards [] with x
+  change (v r (e x).1 * w t (e x).1) *
+      (orbitalTensor u b (e x).2 * orbitalTensor u d (e x).2) =
+      headTensor u v r b x * headTensor u w t d x
+  change (v r (x 0) * w t (x 0)) *
+      (orbitalTensor u b (fun i => x i.succ) *
+        orbitalTensor u d (fun i => x i.succ)) = _
+  unfold headTensor
+  ring
+
+def headState {N : ℕ} {ι : Type*} [Fintype ι]
+    (u v : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (x : Configuration (N+1)) : ℝ :=
+  ∑ r : ι, ∑ b : Fin N → ι, c (Fin.cons r b) * headTensor u v r b x
+
+theorem headState_eq_linearTensor {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (x : Configuration (N+1)) :
+    headState u u c x = linearTensor u c x := by
+  classical
+  unfold headState linearTensor
+  simp_rw [headTensor_eq_orbitalTensor]
+  let f (b : Fin (N+1) → ι) := c b * orbitalTensor u b x
+  change (∑ r : ι, ∑ b : Fin N → ι, f (Fin.cons r b)) = ∑ b, f b
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) f,
+    Fintype.sum_prod_type]
+  rfl
+
+/-- Exact one-body reduced inner product, derived from the actual
+    configuration-space integral, for any replacement orbitals. -/
+theorem headState_overlap {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (u v w : ι → Position → ℝ) (c d : (Fin (N+1) → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x, headState u v c x * headState u w d x) =
+      ∑ r : ι, ∑ t : ι, singleReducedCoefficient (N := N) c d r t *
+        (∫ y, v r y * w t y) := by
+  classical
+  let f (p q : ι × (Fin N → ι)) (x : Configuration (N+1)) : ℝ :=
+    (c (Fin.cons p.1 p.2) * d (Fin.cons q.1 q.2)) *
+      (headTensor u v p.1 p.2 x * headTensor u w q.1 q.2 x)
+  have hf (p q : ι × (Fin N → ι)) : Integrable (f p q) volume :=
+    (headTensor_product_integrable u v w p.1 q.1 p.2 q.2 hi (hv p.1 q.1)).const_mul _
+  have he (x : Configuration (N+1)) :
+      headState u v c x * headState u w d x =
+        ∑ p : ι × (Fin N → ι), ∑ q : ι × (Fin N → ι), f p q x := by
+    have h₁ : headState u v c x =
+        ∑ p : ι × (Fin N → ι), c (Fin.cons p.1 p.2) *
+          headTensor u v p.1 p.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    have h₂ : headState u w d x =
+        ∑ q : ι × (Fin N → ι), d (Fin.cons q.1 q.2) *
+          headTensor u w q.1 q.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    rw [h₁,h₂,Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro p _
+    apply Finset.sum_congr rfl
+    intro q _
+    dsimp [f]
+    ring
+  calc
+    _ = ∫ x, ∑ p, ∑ q, f p q x := by simp_rw [he]
+    _ = ∑ p, ∫ x, ∑ q, f p q x := by
+      apply integral_finsetSum
+      intro p _
+      exact integrable_finsetSum _ fun q _ => hf p q
+    _ = ∑ p, ∑ q, ∫ x, f p q x := by
+      apply Finset.sum_congr rfl
+      intro p _
+      exact integral_finsetSum _ fun q _ => hf p q
+    _ = ∑ r : ι, ∑ b : Fin N → ι, ∑ t : ι, ∑ e : Fin N → ι,
+        (c (Fin.cons r b) * d (Fin.cons t e)) *
+          ((∫ y, v r y * w t y) * (if b = e then 1 else 0)) := by
+      simp_rw [Fintype.sum_prod_type]
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro t _
+      apply Finset.sum_congr rfl
+      intro e _
+      dsimp only [f]
+      rw [integral_const_mul,headTensor_overlap,orbitalTensor_orthonormal u ho]
+    _ = ∑ r : ι, ∑ b : Fin N → ι, ∑ t : ι,
+        (c (Fin.cons r b) * d (Fin.cons t b)) * (∫ y, v r y * w t y) := by
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro t _
+      rw [Finset.sum_eq_single b]
+      · simp
+      · intro e _ he
+        simp [Ne.symm he]
+      · simp
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      rw [Finset.sum_comm]
+      apply Finset.sum_congr rfl
+      intro t _
+      unfold singleReducedCoefficient
+      rw [Finset.sum_mul]
+
+/-- The actual single-coordinate quadratic form in the paired trial state
+    is diagonal in the orbital labels; this includes the background and
+    the derivative form. -/
+theorem pairedHeadState_overlap (N K : ℕ) (a : ℝ)
+    (u v w : Option (Fin K) → Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    ((N+2 : ℕ) : ℝ) *
+      (∫ x, headState u v (pairedCoeff (N+2) K a) x *
+        headState u w (pairedCoeff (N+2) K a) x) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r * (∫ y, v r y * w r y) := by
+  classical
+  rw [headState_overlap u v w _ _ hi hv ho,Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro r _
+  rw [Finset.sum_eq_single r,← mul_assoc,pairedSingle_diagonal N K a r hN]
+  · intro t _ ht
+    rw [pairedSingle_offdiagonal N K a r t (Ne.symm ht) hN,zero_mul]
+  · simp
+
+end PC000597
+
+#print axioms PC000597.headTensor_eq_orbitalTensor
+#print axioms PC000597.headTensor_overlap
+#print axioms PC000597.headTensor_product_integrable
+#print axioms PC000597.headState_eq_linearTensor
+#print axioms PC000597.headState_overlap
+#print axioms PC000597.pairedHeadState_overlap
+
+namespace PC000597
+
+/-- Multiplication by a function of the first coordinate is represented
+    exactly by the corresponding replacement of the head orbital. -/
+theorem headState_mul_potential {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (V : Position → ℝ) (x : Configuration (N+1)) :
+    headState u (fun r y => V y * u r y) c x =
+      V (x 0) * linearTensor u c x := by
+  rw [← headState_eq_linearTensor u c x]
+  unfold headState
+  simp only [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro b _
+  unfold headTensor
+  ring
+
+theorem headState_product_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u v w : ι → Position → ℝ) (c d : (Fin (N+1) → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume) :
+    Integrable (fun x => headState u v c x * headState u w d x) volume := by
+  classical
+  let f (p q : ι × (Fin N → ι)) (x : Configuration (N+1)) : ℝ :=
+    (c (Fin.cons p.1 p.2) * d (Fin.cons q.1 q.2)) *
+      (headTensor u v p.1 p.2 x * headTensor u w q.1 q.2 x)
+  have he (x : Configuration (N+1)) :
+      headState u v c x * headState u w d x =
+        ∑ p : ι × (Fin N → ι), ∑ q : ι × (Fin N → ι), f p q x := by
+    have h₁ : headState u v c x =
+        ∑ p : ι × (Fin N → ι), c (Fin.cons p.1 p.2) *
+          headTensor u v p.1 p.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    have h₂ : headState u w d x =
+        ∑ q : ι × (Fin N → ι), d (Fin.cons q.1 q.2) *
+          headTensor u w q.1 q.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    rw [h₁,h₂,Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro p _
+    apply Finset.sum_congr rfl
+    intro q _
+    dsimp [f]
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro p _
+  apply integrable_finsetSum
+  intro q _
+  exact (headTensor_product_integrable u v w p.1 q.1 p.2 q.2 hi
+    (hv p.1 q.1)).const_mul _
+
+/-- Symmetry of the actual configuration-space state converts a single
+    coordinate potential integral into the sum over every electron. -/
+theorem symmetric_onebody_energy {N : ℕ} (φ : Configuration (N+1) → ℝ)
+    (V : Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin (N+1))) x, φ (x ∘ σ) = φ x)
+    (hi : Integrable (fun x => V (x 0) * (φ x)^2) volume) :
+    (∫ x : Configuration (N+1), (∑ i : Fin (N+1), V (x i)) * (φ x)^2) =
+      ((N+1 : ℕ) : ℝ) * ∫ x : Configuration (N+1), V (x 0) * (φ x)^2 := by
+  have hInt (i : Fin (N+1)) :
+      Integrable (fun x => V (x i) * (φ x)^2) volume := by
+    have h := configuration_integrable_perm (Equiv.swap 0 i)
+      (fun x => V (x 0) * (φ x)^2) hi
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hφ] using h
+  have hEq (i : Fin (N+1)) :
+      (∫ x, V (x i) * (φ x)^2) = ∫ x, V (x 0) * (φ x)^2 := by
+    have h := configuration_integral_perm (Equiv.swap 0 i)
+      (fun x => V (x 0) * (φ x)^2)
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hφ] using h
+  simp_rw [Finset.sum_mul]
+  rw [integral_finsetSum _ (fun i _ => hInt i)]
+  simp only [hEq,Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+
+theorem pairedSpatialState_onebody_energy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (V : Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => (V y * u j y) * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), V (x i)) * (pairedSpatialState (N+2) K u a x)^2) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+        (∫ y, (V y * u r y) * u r y) := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he (x : Configuration (N+2)) :
+      headState u (fun r y => V y * u r y) c x * headState u u c x =
+        V (x 0) * (φ x)^2 := by
+    rw [headState_mul_potential,headState_eq_linearTensor]
+    change _ = V (x 0) * (pairedSpatialState (N+2) K u a x)^2
+    rw [pairedSpatialState_eq_linearTensor]
+    dsimp [c]
+    ring
+  have h₀ : Integrable (fun x => V (x 0) * (φ x)^2) volume := by
+    have h := headState_product_integrable u (fun r y => V y * u r y) u c c hi hv
+    simpa only [he] using h
+  rw [symmetric_onebody_energy φ V (pairedSpatialState_symmetric _ _ _ _) h₀]
+  have h := pairedHeadState_overlap N K a u (fun r y => V y * u r y) u hN hi hv ho
+  change ((N+2 : ℕ) : ℝ) *
+      (∫ x : Configuration (N+2), headState u (fun r y => V y * u r y) c x *
+        headState u u c x) = _ at h
+  simp_rw [he] at h
+  exact h
+
+/-- Potential of a normalized condensate density, with the actual pair kernel. -/
+def condensatePotential (u : Position → ℝ) (W : Position × Position → ℝ)
+    (y : Position) : ℝ :=
+  ∫ x : Position, W (x,y) * (u x * u x)
+
+theorem condensatePotential_matrix {ι : Type*}
+    (u : ι → Position → ℝ) (r s t : ι) (W : Position × Position → ℝ)
+    (hi : Integrable (fun z : Position × Position =>
+      W z * (u r z.1 * u r z.1) * (u s z.2 * u t z.2)) (volume.prod volume)) :
+    Integrable (fun y => (condensatePotential (u r) W y * u s y) * u t y) volume ∧
+    (∫ y, (condensatePotential (u r) W y * u s y) * u t y) =
+      twoBodyOrbitalMatrix u W r s r t := by
+  let F (z : Position × Position) :=
+    W z * (u r z.1 * u r z.1) * (u s z.2 * u t z.2)
+  have h (y : Position) :
+      (∫ x : Position, F (x,y)) =
+        (condensatePotential (u r) W y * u s y) * u t y := by
+    change (∫ x : Position, (W (x,y) * (u r x * u r x)) *
+      (u s y * u t y)) = _
+    unfold condensatePotential
+    rw [integral_mul_const]
+    ring
+  constructor
+  · have hF : Integrable F (volume.prod volume) := hi
+    simpa only [h] using hF.integral_prod_right
+  · unfold twoBodyOrbitalMatrix
+    change _ = ∫ z, F z ∂(volume.prod volume)
+    rw [integral_prod_symm F hi]
+    simp only [h]
+
+end PC000597
+
+#print axioms PC000597.headState_mul_potential
+#print axioms PC000597.headState_product_integrable
+#print axioms PC000597.symmetric_onebody_energy
+#print axioms PC000597.pairedSpatialState_onebody_energy
+#print axioms PC000597.condensatePotential_matrix
+
+namespace PC000597
+
+def coulombKernel (z : Position × Position) : ℝ := ‖z.1-z.2‖⁻¹
+
+theorem coulombKernel_swap (z : Position × Position) :
+    coulombKernel z.swap = coulombKernel z := by
+  simp only [coulombKernel, Prod.fst_swap,Prod.snd_swap,norm_sub_rev]
+
+/-- The actual continuous-background Coulomb energy on configuration space,
+    not an independently postulated matrix Hamiltonian. -/
+def pairedBackgroundEnergy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) : ℝ :=
+  (∫ x : Configuration (N+2),
+    (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+      if i < j then coulombKernel (x i,x j) else 0) *
+        (pairedSpatialState (N+2) K u a x)^2) -
+  ((N+2 : ℕ) : ℝ) *
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), condensatePotential (u none) coulombKernel (x i)) *
+        (pairedSpatialState (N+2) K u a x)^2) +
+  ((N+2 : ℕ) : ℝ)^2/2 * twoBodyOrbitalMatrix u coulombKernel none none none none
+
+theorem pairedBackgroundEnergy_eq_scalar (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    pairedBackgroundEnergy N K a u = pairedBackgroundScalar N K a u coulombKernel := by
+  let V := condensatePotential (u none) coulombKernel
+  have hV (j k : Option (Fin K)) :=
+    condensatePotential_matrix u none j k coulombKernel
+      (coulomb_orbital_integrable u L hL hu hz none j none k)
+  unfold pairedBackgroundEnergy pairedBackgroundScalar
+  rw [pairedSpatialState_twobody_energy N K u a coulombKernel
+    coulomb_pair_locallyIntegrable L hL hu hz ho,
+    pairedSpatialState_onebody_energy N K a u V hN hi
+      (fun j k => (hV j k).1) ho]
+  have he (r : Option (Fin K)) :
+      (∫ y, (V y * u r y) * u r y) =
+        twoBodyOrbitalMatrix u coulombKernel none r none r := (hV r r).2
+  simp only [he]
+
+/-- Equation (9) of the working proof, now for the actual Coulomb integrals
+    of the real paired wave function in the continuous background. -/
+theorem pairedBackgroundEnergy_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    Tendsto (fun N : ℕ => pairedBackgroundEnergy N K a u / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (-(twoBodyOrbitalMatrix u coulombKernel none none none none)/2 -
+        ((Real.sqrt 2*a-2*a^2)/(1+a^2)) *
+          ∑ j : Fin K, twoBodyOrbitalMatrix u coulombKernel none (some j) (some j) none)) := by
+  apply (pairedBackgroundScalar_tendsto K a u coulombKernel coulombKernel_swap).congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedBackgroundEnergy_eq_scalar N K a u (by omega) L hL hu hz hi ho]
+
+end PC000597
+
+#print axioms PC000597.coulombKernel_swap
+#print axioms PC000597.pairedBackgroundEnergy_eq_scalar
+#print axioms PC000597.pairedBackgroundEnergy_tendsto
+
+namespace PC000597
+
+/-- Directional differentiation of a real function along an affine line. -/
+theorem hasDerivAt_affine_line {E F : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
+    (f : E → F) (x d : E) (hf : DifferentiableAt ℝ f x) :
+    HasDerivAt (fun t : ℝ => f (x + t • d)) (fderiv ℝ f x d) 0 := by
+  have hline : HasDerivAt (fun t : ℝ => x + t • d) d 0 := by
+    simpa only [one_smul] using ((hasDerivAt_id' (0 : ℝ)).smul_const d).const_add x
+  have h := hf.hasFDerivAt.comp_hasDerivAt_of_eq 0 hline (by simp)
+  exact h
+
+/-- The derivative along the first coordinate of a tensor superposition
+    replaces exactly the head orbital by its derivative. -/
+theorem linearTensor_head_derivative {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (hu : ∀ r, ContDiff ℝ ∞ (u r))
+    (x : Configuration (N+1)) (v : Position) :
+    fderiv ℝ (linearTensor u c) x (Pi.single 0 v) =
+      headState u (fun r y => fderiv ℝ (u r) y v) c x := by
+  classical
+  let d : Configuration (N+1) := Pi.single 0 v
+  let g (r : ι) (b : Fin N → ι) (t : ℝ) :=
+    c (Fin.cons r b) * (u r (x 0 + t • v) *
+      orbitalTensor u b (fun i => x i.succ))
+  let g' (r : ι) (b : Fin N → ι) :=
+    c (Fin.cons r b) * (fderiv ℝ (u r) (x 0) v *
+      orbitalTensor u b (fun i => x i.succ))
+  have hg (r : ι) (b : Fin N → ι) : HasDerivAt (g r b) (g' r b) 0 := by
+    have hd := hasDerivAt_affine_line (u r) (x 0) v
+      ((hu r).differentiable (by simp) (x 0))
+    exact (hd.mul_const _).const_mul _
+  have hs : HasDerivAt (fun t : ℝ => ∑ r : ι, ∑ b : Fin N → ι, g r b t)
+      (∑ r : ι, ∑ b : Fin N → ι, g' r b) 0 := by
+    apply HasDerivAt.fun_sum
+    intro r _
+    apply HasDerivAt.fun_sum
+    intro b _
+    exact hg r b
+  have he (t : ℝ) :
+      linearTensor u c (x + t • d) = ∑ r : ι, ∑ b : Fin N → ι, g r b t := by
+    rw [← headState_eq_linearTensor]
+    unfold headState headTensor
+    apply Finset.sum_congr rfl
+    intro r _
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [g,d]
+    simp only [Pi.add_apply,Pi.smul_apply,Pi.single_eq_same,
+      Pi.single_eq_of_ne (Fin.succ_ne_zero _),smul_zero,add_zero]
+  have hl := hasDerivAt_affine_line (linearTensor u c) x d
+    ((linearTensor_contDiff u c hu).differentiable (by simp) x)
+  simp_rw [he] at hl
+  have h := hl.unique hs
+  change _ = ∑ r : ι, ∑ b : Fin N → ι, g' r b at h
+  exact h
+
+/-- Permutation symmetry transports a derivative at one electron to another
+    by the same measure-preserving change of particle coordinates. -/
+theorem symmetric_directional_derivative {N : ℕ} (φ : Configuration N → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (hd : Differentiable ℝ φ) (i j : Fin N) (v : Position)
+    (x : Configuration N) :
+    fderiv ℝ φ x (Pi.single i v) =
+      fderiv ℝ φ (x ∘ Equiv.swap i j) (Pi.single j v) := by
+  let σ : Equiv.Perm (Fin N) := Equiv.swap i j
+  have he (t : ℝ) :
+      φ (x + t • (Pi.single i v : Configuration N)) =
+        φ (x ∘ σ + t • (Pi.single j v : Configuration N)) := by
+    rw [← hφ σ (x + t • (Pi.single i v : Configuration N))]
+    congr 1
+    funext k
+    change x (σ k) + t • (Pi.single i v : Configuration N) (σ k) =
+      x (σ k) + t • (Pi.single j v : Configuration N) k
+    have hiff : σ k = i ↔ k = j := by
+      constructor
+      · intro h
+        apply σ.injective
+        simpa [σ] using h
+      · intro h
+        subst k
+        simp [σ]
+    by_cases hk : k = j
+    · have hs : σ k = i := hiff.mpr hk
+      rw [hs,Pi.single_eq_same,hk,Pi.single_eq_same]
+    · simp [Pi.single_eq_of_ne hk,Pi.single_eq_of_ne (mt hiff.mp hk)]
+  have h₁ := hasDerivAt_affine_line φ x (Pi.single i v : Configuration N) (hd x)
+  have h₂ := hasDerivAt_affine_line φ (x ∘ σ) (Pi.single j v : Configuration N) (hd _)
+  simp_rw [he] at h₁
+  exact h₁.unique h₂
+
+/-- Equality of the derivative quadratic form in every particle coordinate. -/
+theorem symmetric_derivative_integral {N : ℕ} (φ : Configuration N → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (hd : Differentiable ℝ φ) (i j : Fin N) (v : Position) :
+    (∫ x, (fderiv ℝ φ x (Pi.single i v))^2) =
+      ∫ x, (fderiv ℝ φ x (Pi.single j v))^2 := by
+  simp_rw [symmetric_directional_derivative φ hφ hd i j v]
+  exact configuration_integral_perm (Equiv.swap i j)
+    (fun x => (fderiv ℝ φ x (Pi.single j v))^2)
+
+end PC000597
+
+#print axioms PC000597.hasDerivAt_affine_line
+#print axioms PC000597.linearTensor_head_derivative
+#print axioms PC000597.symmetric_directional_derivative
+#print axioms PC000597.symmetric_derivative_integral
+
+namespace PC000597
+
+/-- The Coulomb bilinear form with the exact singular kernel. -/
+def coulombBilinear (f g : Position → ℝ) : ℝ :=
+  ∫ z : Position × Position, coulombKernel z * (f z.1 * g z.2) ∂(volume.prod volume)
+
+theorem coulombBilinear_integrable (f g : Position → ℝ)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g) :
+    Integrable (fun z : Position × Position => coulombKernel z * (f z.1 * g z.2))
+      (volume.prod volume) := by
+  let F (z : Position × Position) := f z.1 * g z.2
+  have hc : Continuous F := by dsimp [F]; fun_prop
+  have hs : HasCompactSupport F := by
+    apply HasCompactSupport.intro (hfc.prod hgc)
+    intro z hz
+    by_cases h₁ : z.1 ∈ tsupport f
+    · have h₂ : z.2 ∉ tsupport g := fun hh => hz ⟨h₁,hh⟩
+      have hg0 : g z.2 = 0 := image_eq_zero_of_notMem_tsupport h₂
+      simp [F,hg0]
+    · have hf0 : f z.1 = 0 := image_eq_zero_of_notMem_tsupport h₁
+      simp [F,hf0]
+  simpa only [smul_eq_mul,F,coulombKernel] using
+    coulomb_pair_locallyIntegrable.integrable_smul_right_of_hasCompactSupport hc hs
+
+/-- An affine dilation of both spatial arguments gives the exact inverse
+    sixth-power volume Jacobian. The shift is common to both coordinates. -/
+theorem integral_pair_affine_dilation (F : Position × Position → ℝ)
+    (c : Position) (L : ℝ) (hL : 0 < L) :
+    (∫ z : Position × Position, F (L • (z.1-c),L • (z.2-c)) ∂(volume.prod volume)) =
+      (L^6)⁻¹ * ∫ z : Position × Position, F z ∂(volume.prod volume) := by
+  letI : Measure.IsAddHaarMeasure (volume : Measure (Position × Position)) :=
+    Measure.prod.instIsAddHaarMeasure _ _
+  let G (z : Position × Position) := F (L • z)
+  change (∫ z : Position × Position, G (z-(c,c))) =
+    (L^6)⁻¹ * ∫ z : Position × Position, F z
+  rw [integral_sub_right_eq_self]
+  have h := Measure.integral_comp_smul_of_nonneg
+    (volume : Measure (Position × Position)) F L (hR := hL.le)
+  change (∫ z : Position × Position, F (L • z)) = _
+  have hdim : Module.finrank ℝ (Position × Position) = 6 := by
+    simp [Position,Module.finrank_prod]
+  simpa only [hdim,smul_eq_mul] using h
+
+theorem integral_position_affine_dilation (f : Position → ℝ)
+    (c : Position) (L : ℝ) (hL : 0 < L) :
+    (∫ x : Position, f (L • (x-c))) = (L^3)⁻¹ * ∫ x : Position, f x := by
+  let G (x : Position) := f (L • x)
+  change (∫ x : Position, G (x-c)) = _
+  rw [integral_sub_right_eq_self]
+  have h := Measure.integral_comp_smul_of_nonneg
+    (volume : Measure Position) f L (hR := hL.le)
+  have hdim : Module.finrank ℝ Position = 3 := by simp [Position]
+  simpa only [G,hdim,smul_eq_mul] using h
+
+/-- L²-preserving rescaling of a localized real orbital. -/
+def scaledOrbital (v : Position → ℝ) (c : Position) (L : ℝ) : Position → ℝ :=
+  (fun x => (L * Real.sqrt L) * v (L • (x-c)))
+
+theorem scaledOrbital_norm (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) (hv : (∫ x, (v x)^2) = 1) :
+    (∫ x, (scaledOrbital v c L x)^2) = 1 := by
+  unfold scaledOrbital
+  simp_rw [mul_pow]
+  rw [integral_const_mul]
+  have h := integral_position_affine_dilation (fun x : Position => (v x)^2) c L hL
+  rw [h,hv,Real.sq_sqrt hL.le]
+  field_simp [ne_of_gt hL] <;> ring
+
+theorem scaledOrbital_zero_mean (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) (hv : (∫ x, v x) = 0) :
+    (∫ x, scaledOrbital v c L x) = 0 := by
+  unfold scaledOrbital
+  rw [integral_const_mul,integral_position_affine_dilation v c L hL,hv]
+  simp
+
+theorem scaledOrbital_coulomb (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) :
+    coulombBilinear (scaledOrbital v c L) (scaledOrbital v c L) =
+      (L^2)⁻¹ * coulombBilinear v v := by
+  let F (z : Position × Position) := coulombKernel z * (v z.1 * v z.2)
+  have he (z : Position × Position) :
+      coulombKernel z * (scaledOrbital v c L z.1 * scaledOrbital v c L z.2) =
+        L^4 * F (L • (z.1-c), L • (z.2-c)) := by
+    unfold F coulombKernel scaledOrbital
+    change ‖z.1-z.2‖⁻¹ *
+        ((L * Real.sqrt L) * v (L • (z.1-c)) *
+          ((L * Real.sqrt L) * v (L • (z.2-c)))) = _
+    rw [← smul_sub,sub_sub_sub_cancel_right,norm_smul,Real.norm_of_nonneg hL.le,mul_inv_rev]
+    have hs : Real.sqrt L * Real.sqrt L = L := by nlinarith [Real.sq_sqrt hL.le]
+    have hmul : (L * Real.sqrt L) * (L * Real.sqrt L) = L^3 := by
+      calc
+        _ = L^2 * (Real.sqrt L * Real.sqrt L) := by ring
+        _ = _ := by rw [hs]; ring
+    calc
+      _ = (L^3 * ‖z.1-z.2‖⁻¹) *
+          (v (L • (z.1-c)) * v (L • (z.2-c))) := by rw [← hmul]; ring
+      _ = _ := by field_simp [ne_of_gt hL] <;> ring
+  unfold coulombBilinear
+  simp_rw [he]
+  rw [integral_const_mul,integral_pair_affine_dilation F c L hL]
+  change L^4 * ((L^6)⁻¹ * coulombBilinear v v) = (L^2)⁻¹ * coulombBilinear v v
+  field_simp [ne_of_gt hL] <;> ring
+
+end PC000597
+
+#print axioms PC000597.coulombBilinear_integrable
+#print axioms PC000597.integral_pair_affine_dilation
+#print axioms PC000597.integral_position_affine_dilation
+#print axioms PC000597.scaledOrbital_norm
+#print axioms PC000597.scaledOrbital_zero_mean
+#print axioms PC000597.scaledOrbital_coulomb
+
+namespace PC000597
+
+/-- Derivative products of smooth compact orbitals are integrable. -/
+theorem orbital_derivative_product_integrable {ι : Type*}
+    (u : ι → Position → ℝ) (hs : ∀ r, ContDiff ℝ ∞ (u r))
+    (hc : ∀ r, HasCompactSupport (u r)) (v : Position) (r t : ι) :
+    Integrable (fun x => fderiv ℝ (u r) x v * fderiv ℝ (u t) x v) volume := by
+  have h (j : ι) : Continuous (fun x => fderiv ℝ (u j) x v) := by
+    have hh := (hs j).continuous_fderiv (by simp)
+    fun_prop
+  exact (h r |>.mul (h t)).integrable_of_hasCompactSupport
+    ((hc r).fderiv_apply ℝ v).mul_right
+
+def orbitalGradientEnergy (u : Position → ℝ) : ℝ :=
+  ∑ j : Fin 3, ∫ y : Position,
+    (fderiv ℝ u y (EuclideanSpace.single j 1))^2
+
+def spatialGradientEnergy {N : ℕ} (φ : Configuration N → ℝ) : ℝ :=
+  ∑ i : Fin N, ∑ j : Fin 3, ∫ x : Configuration N,
+    (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2
+
+theorem pairedSpatialState_gradient_energy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (hN : 2*K ≤ N+2)
+    (hs : ∀ r, ContDiff ℝ ∞ (u r)) (hc : ∀ r, HasCompactSupport (u r))
+    (hi : ∀ r t, Integrable (fun y => u r y * u t y) volume)
+    (ho : ∀ r t, (∫ y, u r y * u t y) = if r = t then 1 else 0) :
+    spatialGradientEnergy (pairedSpatialState (N+2) K u a) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r * orbitalGradientEnergy (u r) := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he : φ = linearTensor u c := funext (pairedSpatialState_eq_linearTensor _ _ _ _)
+  have hd : Differentiable ℝ φ := by
+    rw [he]
+    exact (linearTensor_contDiff u c hs).differentiable (by simp)
+  have hHead (v : Position) :
+      ((N+2 : ℕ) : ℝ) *
+        (∫ x, (fderiv ℝ φ x (Pi.single 0 v))^2) =
+        ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+          (∫ y, (fderiv ℝ (u r) y v)^2) := by
+    let w (r : Option (Fin K)) (y : Position) := fderiv ℝ (u r) y v
+    have hw (r t : Option (Fin K)) := orbital_derivative_product_integrable u hs hc v r t
+    have h := pairedHeadState_overlap N K a u w w hN hi hw ho
+    rw [he]
+    simp_rw [linearTensor_head_derivative u c hs,pow_two]
+    exact h
+  unfold spatialGradientEnergy orbitalGradientEnergy
+  change (∑ i : Fin (N+2), ∑ j : Fin 3, ∫ x : Configuration (N+2),
+    (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2) = _
+  simp_rw [symmetric_derivative_integral φ (pairedSpatialState_symmetric _ _ _ _) hd _ 0]
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+  rw [Finset.mul_sum]
+  simp_rw [hHead]
+  rw [Finset.sum_comm]
+  simp_rw [Finset.mul_sum]
+
+/-- The nonrelativistic derivative energy per particle tends to the fixed
+    condensate derivative energy, independently of the number of localized
+    excited orbitals. This is equation (4) of the working proof. -/
+theorem pairedSpatialState_gradient_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hs : ∀ r, ContDiff ℝ ∞ (u r)) (hc : ∀ r, HasCompactSupport (u r))
+    (hi : ∀ r t, Integrable (fun y => u r y * u t y) volume)
+    (ho : ∀ r t, (∫ y, u r y * u t y) = if r = t then 1 else 0) :
+    Tendsto (fun N : ℕ =>
+      spatialGradientEnergy (pairedSpatialState (N+2) K u a) / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (orbitalGradientEnergy (u none))) := by
+  let T := orbitalGradientEnergy (u none)
+  let m := 2*a^2/(1+a^2)
+  let C := (∑ j : Fin K, m * orbitalGradientEnergy (u (some j))) - (K : ℝ)*m*T
+  have h := (tendsto_const_div_atTop_nhds_zero_nat C).comp (tendsto_add_atTop_nat 2)
+  have h' : Tendsto (fun N : ℕ => T + C / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 T) := by
+    simpa only [Function.comp_def,add_zero] using
+      (tendsto_const_nhds (x := T)).add h
+  apply h'.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedSpatialState_gradient_energy N K a u (by omega) hs hc hi ho,
+    Fintype.sum_option,pairedSingleMean_condensate _ _ _ (by omega)]
+  simp only [pairedSingleMean_excited]
+  change _ = ((((N+2 : ℕ) : ℝ) - (K : ℝ)*m)*T +
+      ∑ j : Fin K, m * orbitalGradientEnergy (u (some j))) / ((N+2 : ℕ) : ℝ)
+  dsimp [C]
+  have hpos : (((N+2 : ℕ) : ℝ)) ≠ 0 := by positivity
+  field_simp [hpos] <;> ring
+
+end PC000597
+
+#print axioms PC000597.orbital_derivative_product_integrable
+#print axioms PC000597.pairedSpatialState_gradient_energy
+#print axioms PC000597.pairedSpatialState_gradient_tendsto
+
+namespace PC000597
+
+/-- The positive spin multiplicity factor is kept explicit; normalization
+    in spin space is unnecessary for the homogeneous sign inequality. -/
+def spinFactor (N : ℕ) : ℝ :=
+  ∑ s : SpinConfiguration N N, ‖spinSign s‖^2
+
+theorem spinFactor_pos (N : ℕ) : 0 < spinFactor N := spin_factor_positive N
+
+def realSpinLift {N : ℕ} (φ : Configuration N → ℝ) : WaveFunction N N :=
+  spinLift (fun x => (φ x : ℂ))
+
+theorem realSpinLift_density {N : ℕ} (φ : Configuration N → ℝ) (x : Configuration N) :
+    spinDensity (realSpinLift φ) x = (φ x)^2 * spinFactor N := by
+  unfold realSpinLift
+  rw [spinLift_density,Complex.norm_real,Real.norm_eq_abs,sq_abs]
+  rfl
+
+theorem realSpinLift_squaredL2Norm {N : ℕ} (φ : Configuration N → ℝ)
+    (hi : Integrable (fun x => (φ x)^2) volume) :
+    squaredL2Norm (realSpinLift φ) =
+      ENNReal.ofReal ((∫ x, (φ x)^2) * spinFactor N) := by
+  unfold squaredL2Norm
+  simp_rw [realSpinLift_density]
+  rw [← ofReal_integral_eq_lintegral_ofReal (hi.mul_const (spinFactor N))
+    (Filter.Eventually.of_forall (fun x => mul_nonneg (sq_nonneg _) (spinFactor_pos N).le)),
+    integral_mul_const]
+
+def realSpinCLM (N : ℕ) : ℝ →L[ℝ] (SpinConfiguration N N → ℂ) :=
+  (1 : ℝ →L[ℝ] ℝ).smulRight (fun s => spinSign s)
+
+theorem realSpinCLM_apply (N : ℕ) (t : ℝ) (s : SpinConfiguration N N) :
+    realSpinCLM N t s = (t : ℂ) * spinSign s := by
+  simp [realSpinCLM,Complex.real_smul]
+
+theorem realSpinLift_fderiv {N : ℕ} (φ : Configuration N → ℝ)
+    (hd : Differentiable ℝ φ) (x d : Configuration N) (s : SpinConfiguration N N) :
+    fderiv ℝ (realSpinLift φ) x d s = (fderiv ℝ φ x d : ℂ) * spinSign s := by
+  have he : realSpinLift φ = realSpinCLM N ∘ φ := by
+    funext y t
+    exact (realSpinCLM_apply N (φ y) t).symm
+  rw [he, ((realSpinCLM N).hasFDerivAt.comp x (hd x).hasFDerivAt).fderiv]
+  rw [ContinuousLinearMap.comp_apply,realSpinCLM_apply]
+
+/-- The official A=0 derivative norm is precisely the corresponding real
+    spatial derivative norm, times the fixed positive spin factor. -/
+theorem zero_covariantDerivative_density {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hd : Differentiable ℝ φ) (i : Fin N) (j : Fin 3) (x : Configuration N) :
+    spinDensity (covariantDerivative (fun _ => 0) i j ψ) x =
+      (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2 * spinFactor N := by
+  unfold spinDensity spinFactor covariantDerivative
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [hψ,realSpinLift_fderiv φ hd]
+  simp [norm_mul,mul_pow,Complex.norm_real,Real.norm_eq_abs,sq_abs]
+
+theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → ℝ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (d : Configuration N) :
+    Integrable (fun x => (fderiv ℝ φ x d)^2) volume := by
+  have h : Continuous (fun x => fderiv ℝ φ x d) := by
+    have hh := hs.continuous_fderiv (by simp)
+    fun_prop
+  have hc' := hc.fderiv_apply ℝ d
+  have hh : Continuous (fun x => (fderiv ℝ φ x d)^2) := h.pow 2
+  have hh' : HasCompactSupport (fun x => (fderiv ℝ φ x d)^2) := by
+    apply HasCompactSupport.intro hc'
+    intro x hx
+    have hz := image_eq_zero_of_notMem_tsupport (f := fun y : Configuration N => fderiv ℝ φ y d) hx
+    change fderiv ℝ φ x d = 0 at hz
+    simp [hz]
+  exact hh.integrable_of_hasCompactSupport hh'
+
+theorem zero_covariantDerivative_squaredL2Norm {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
+    (i : Fin N) (j : Fin 3) :
+    squaredL2Norm (covariantDerivative (fun _ => 0) i j ψ) =
+      ENNReal.ofReal ((∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2)
+        * spinFactor N) := by
+  unfold squaredL2Norm
+  simp_rw [zero_covariantDerivative_density ψ φ hψ (hs.differentiable (by simp))]
+  have hi := real_spatial_derivative_integrable φ hs hc
+    (Pi.single i (EuclideanSpace.single j 1))
+  rw [← ofReal_integral_eq_lintegral_ofReal (hi.mul_const (spinFactor N))
+    (Filter.Eventually.of_forall (fun x => mul_nonneg (sq_nonneg _) (spinFactor_pos N).le)),
+    integral_mul_const]
+
+theorem zero_magneticLaplacianForm_real {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (i : Fin N) :
+    magneticLaplacianForm (fun _ => 0) i ψ =
+      ENNReal.ofReal ((∑ j : Fin 3,
+        ∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2) * spinFactor N) := by
+  unfold magneticLaplacianForm
+  simp_rw [zero_covariantDerivative_squaredL2Norm ψ φ hψ hs hc]
+  rw [Finset.sum_mul,ENNReal.ofReal_sum_of_nonneg]
+  intro j _
+  exact mul_nonneg (integral_nonneg fun x => sq_nonneg _) (spinFactor_pos N).le
+
+/-- Finite and explicit upper bound for the actual official kinetic
+    functional on the real-spin-lift test wavefunction. -/
+theorem realSpinLift_kinetic_bound {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
+    (hn : (∫ x, (φ x)^2) = 1) :
+    (∀ i, magneticKineticEnergy (fun _ => 0) i ψ.1 < ⊤) ∧
+    (∑ i : Fin N, (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤
+      spinFactor N * (2 / Real.pi) * ((N : ℝ) + spatialGradientEnergy φ) := by
+  have hi : Integrable (fun x => (φ x)^2) volume := by
+    have hsq : HasCompactSupport (fun x => (φ x)^2) := by
+      apply HasCompactSupport.intro hc
+      intro x hx
+      have hz : φ x = 0 := image_eq_zero_of_notMem_tsupport hx
+      simp [hz]
+    exact (hs.continuous.pow 2).integrable_of_hasCompactSupport hsq
+  have hnorm : squaredL2Norm ψ.1 = ENNReal.ofReal (spinFactor N) := by
+    rw [hψ,realSpinLift_squaredL2Norm φ hi,hn,one_mul]
+  let Q (i : Fin N) := ∑ j : Fin 3,
+        ∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2
+  have hQnonneg (i : Fin N) : 0 ≤ Q i :=
+    Finset.sum_nonneg fun j _ => integral_nonneg fun x => sq_nonneg _
+  have hQ (i : Fin N) :
+      magneticLaplacianForm (fun _ => 0) i ψ = ENNReal.ofReal (Q i * spinFactor N) :=
+    zero_magneticLaplacianForm_real ψ φ hψ hs hc i
+  constructor
+  · intro i
+    apply magneticKineticEnergy_finite_of_form _ i ψ
+    · rw [hnorm]
+      exact ENNReal.ofReal_lt_top
+    · rw [hQ]
+      exact ENNReal.ofReal_lt_top
+  · have h (i : Fin N) :
+        (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal ≤
+          spinFactor N * (2 / Real.pi) * (1 + Q i) := by
+      have hb := magneticKineticEnergy_le_linear (fun _ => 0) i ψ
+      rw [hnorm,hQ i,← ENNReal.ofReal_add (spinFactor_pos N).le
+        (mul_nonneg (hQnonneg i) (spinFactor_pos N).le),
+        ← ENNReal.ofReal_mul (by positivity : 0 ≤ 2 / Real.pi)] at hb
+      have hreal := ENNReal.toReal_mono ENNReal.ofReal_ne_top hb
+      rw [ENNReal.toReal_ofReal (mul_nonneg (by positivity : 0 ≤ 2 / Real.pi)
+        (add_nonneg (spinFactor_pos N).le (mul_nonneg (hQnonneg i) (spinFactor_pos N).le)))] at hreal
+      linarith
+    apply (Finset.sum_le_sum fun i _ => h i).trans
+    unfold spatialGradientEnergy
+    change (∑ i : Fin N, spinFactor N * (2 / Real.pi) * (1 + Q i)) ≤
+      spinFactor N * (2 / Real.pi) * ((N : ℝ) + ∑ i : Fin N, Q i)
+    simp only [← Finset.mul_sum,Finset.sum_add_distrib,Finset.sum_const,Finset.card_univ,
+      Fintype.card_fin,nsmul_eq_mul,mul_one,le_refl]
+
+end PC000597
+
+#print axioms PC000597.realSpinLift_density
+#print axioms PC000597.realSpinLift_squaredL2Norm
+#print axioms PC000597.realSpinLift_fderiv
+#print axioms PC000597.zero_covariantDerivative_density
+#print axioms PC000597.real_spatial_derivative_integrable
+#print axioms PC000597.zero_covariantDerivative_squaredL2Norm
+#print axioms PC000597.zero_magneticLaplacianForm_real
+#print axioms PC000597.realSpinLift_kinetic_bound
+
+namespace PC000597
+
+theorem coulombKernel_nonneg (z : Position × Position) : 0 ≤ coulombKernel z :=
+  inv_nonneg.mpr (norm_nonneg _)
+
+theorem volume_pair_ae_ne :
+    ∀ᵐ z : Position × Position ∂((volume : Measure Position).prod volume), z.1 ≠ z.2 := by
+  have hs : MeasurableSet {z : Position × Position | z.1 ≠ z.2} :=
+    (measurableSet_eq_fun measurable_fst measurable_snd).compl
+  apply (Measure.ae_prod_mem_iff_ae_ae_mem hs).2
+  exact Filter.Eventually.of_forall (fun x =>
+    ((volume : Measure Position).ae_ne x).mono (fun y hy => Ne.symm hy))
+
+theorem coulombBilinear_nonneg (f g : Position → ℝ)
+    (hf : ∀ x, 0 ≤ f x) (hg : ∀ x, 0 ≤ g x) :
+    0 ≤ coulombBilinear f g :=
+  integral_nonneg (fun z => mul_nonneg (coulombKernel_nonneg z) (mul_nonneg (hf _) (hg _)))
+
+theorem coulombBilinear_swap (f g : Position → ℝ) :
+    coulombBilinear f g = coulombBilinear g f := by
+  unfold coulombBilinear
+  rw [← integral_prod_swap]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  change coulombKernel z.swap * (f z.2 * g z.1) =
+    coulombKernel z * (g z.1 * f z.2)
+  rw [coulombKernel_swap,mul_comm (f z.2)]
+
+/-- A positive unit-mass bump supported in a ball has Coulomb self-energy
+    at least the inverse of the ball diameter. The diagonal is null. -/
+theorem coulombBilinear_self_lower (f : Position → ℝ) (c : Position) (r : ℝ)
+    (hr : 0 < r) (hf : Continuous f) (hc : HasCompactSupport f)
+    (hn : ∀ x, 0 ≤ f x) (hm : (∫ x, f x) = 1)
+    (hz : ∀ x, r ≤ dist x c → f x = 0) :
+    (2*r)⁻¹ ≤ coulombBilinear f f := by
+  have hi : Integrable f volume := hf.integrable_of_hasCompactSupport hc
+  have hprod : Integrable (fun z : Position × Position => f z.1 * f z.2)
+      (volume.prod volume) := hi.mul_prod hi
+  have hlow : (∫ z : Position × Position,
+      (2*r)⁻¹ * (f z.1 * f z.2) ∂(volume.prod volume)) = (2*r)⁻¹ := by
+    rw [integral_const_mul,integral_prod_mul,hm,mul_one,mul_one]
+  rw [← hlow]
+  apply integral_mono_ae (hprod.const_mul _) (coulombBilinear_integrable f f hf hf hc hc)
+  filter_upwards [volume_pair_ae_ne] with z hne
+  by_cases h₁ : r ≤ dist z.1 c
+  · simp [hz _ h₁]
+  by_cases h₂ : r ≤ dist z.2 c
+  · simp [hz _ h₂]
+  have hd : 0 < dist z.1 z.2 := dist_pos.mpr hne
+  have hdist : dist z.1 z.2 ≤ 2*r := by
+    have h := dist_triangle z.1 c z.2
+    rw [dist_comm c z.2] at h
+    linarith [lt_of_not_ge h₁,lt_of_not_ge h₂]
+  have hker : (2*r)⁻¹ ≤ coulombKernel z := by
+    unfold coulombKernel
+    rw [← dist_eq_norm]
+    exact inv_anti₀ hd hdist
+  exact mul_le_mul_of_nonneg_right hker (mul_nonneg (hn _) (hn _))
+
+/-- The interaction of two separated positive unit-mass bumps is bounded
+    above by the inverse gap between their supports. -/
+theorem coulombBilinear_cross_upper (f g : Position → ℝ) (c d : Position) (r : ℝ)
+    (hgap : 0 < dist c d-2*r)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g)
+    (hfn : ∀ x, 0 ≤ f x) (hgn : ∀ x, 0 ≤ g x)
+    (hfm : (∫ x, f x) = 1) (hgm : (∫ x, g x) = 1)
+    (hfz : ∀ x, r ≤ dist x c → f x = 0)
+    (hgz : ∀ x, r ≤ dist x d → g x = 0) :
+    coulombBilinear f g ≤ (dist c d-2*r)⁻¹ := by
+  have hi : Integrable f volume := hf.integrable_of_hasCompactSupport hfc
+  have hj : Integrable g volume := hg.integrable_of_hasCompactSupport hgc
+  have hprod : Integrable (fun z : Position × Position => f z.1 * g z.2)
+      (volume.prod volume) := hi.mul_prod hj
+  have hup : (∫ z : Position × Position,
+      (dist c d-2*r)⁻¹ * (f z.1 * g z.2) ∂(volume.prod volume)) = (dist c d-2*r)⁻¹ := by
+    rw [integral_const_mul,integral_prod_mul,hfm,hgm,mul_one,mul_one]
+  rw [← hup]
+  apply integral_mono (coulombBilinear_integrable f g hf hg hfc hgc) (hprod.const_mul _)
+  intro z
+  by_cases h₁ : r ≤ dist z.1 c
+  · simp [hfz _ h₁]
+  by_cases h₂ : r ≤ dist z.2 d
+  · simp [hgz _ h₂]
+  have hdist : dist c d-2*r ≤ dist z.1 z.2 := by
+    have h := dist_triangle c z.1 d
+    have hh := dist_triangle z.1 z.2 d
+    rw [dist_comm c z.1] at h
+    linarith [lt_of_not_ge h₁,lt_of_not_ge h₂]
+  have hker : coulombKernel z ≤ (dist c d-2*r)⁻¹ := by
+    unfold coulombKernel
+    rw [← dist_eq_norm]
+    exact inv_anti₀ hgap hdist
+  exact mul_le_mul_of_nonneg_right hker (mul_nonneg (hfn _) (hgn _))
+
+theorem coulombBilinear_sub_self (f g : Position → ℝ)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g) :
+    coulombBilinear (fun x => f x-g x) (fun x => f x-g x) =
+      coulombBilinear f f + coulombBilinear g g - 2*coulombBilinear f g := by
+  let F (z : Position × Position) := coulombKernel z * (f z.1 * f z.2)
+  let G (z : Position × Position) := coulombKernel z * (g z.1 * g z.2)
+  let H (z : Position × Position) := coulombKernel z * (f z.1 * g z.2)
+  let I (z : Position × Position) := coulombKernel z * (g z.1 * f z.2)
+  have hF : Integrable F (volume.prod volume) := coulombBilinear_integrable f f hf hf hfc hfc
+  have hG : Integrable G (volume.prod volume) := coulombBilinear_integrable g g hg hg hgc hgc
+  have hH : Integrable H (volume.prod volume) := coulombBilinear_integrable f g hf hg hfc hgc
+  have hI : Integrable I (volume.prod volume) := coulombBilinear_integrable g f hg hf hgc hfc
+  have he (z : Position × Position) :
+      coulombKernel z * ((f z.1-g z.1)*(f z.2-g z.2)) =
+        F z+G z-H z-I z := by dsimp [F,G,H,I]; ring
+  unfold coulombBilinear
+  simp_rw [he]
+  change (∫ z, (((F+G)-H)-I) z ∂(volume.prod volume)) = _
+  rw [integral_sub' ((hF.add hG).sub hH) hI,integral_sub' (hF.add hG) hH,integral_add' hF hG]
+  change coulombBilinear f f + coulombBilinear g g -
+    coulombBilinear f g - coulombBilinear g f =
+      coulombBilinear f f + coulombBilinear g g - 2*coulombBilinear f g
+  rw [← coulombBilinear_swap f g]
+  ring
+
+theorem coulombBilinear_const_mul_self (f : Position → ℝ) (a : ℝ) :
+    coulombBilinear (fun x => a*f x) (fun x => a*f x) =
+      a^2*coulombBilinear f f := by
+  unfold coulombBilinear
+  rw [← integral_const_mul]
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+/-- A continuous compact real function that is nonzero somewhere has
+    strictly positive square norm, with no normalization assumption. -/
+theorem integral_sq_pos_of_nonzero (f : Position → ℝ)
+    (hf : Continuous f) (hc : HasCompactSupport f) (x : Position) (hx : f x ≠ 0) :
+    0 < ∫ y, (f y)^2 := by
+  have hs : Continuous (fun y => (f y)^2) := hf.pow 2
+  have hi : Integrable (fun y => (f y)^2) volume := by
+    have hsq : HasCompactSupport (fun y => (f y)^2) := by
+      apply HasCompactSupport.intro hc
+      intro y hy
+      have hz : f y = 0 := image_eq_zero_of_notMem_tsupport hy
+      simp [hz]
+    exact hs.integrable_of_hasCompactSupport hsq
+  apply (integral_pos_iff_support_of_nonneg (fun y => sq_nonneg (f y)) hi).2
+  have hopen : IsOpen (Function.support (fun y => (f y)^2)) :=
+    hs.isOpen_support
+  have hnonempty : (Function.support (fun y => (f y)^2)).Nonempty :=
+    ⟨x, pow_ne_zero 2 hx⟩
+  exact hopen.measure_pos volume hnonempty
+
+/-- Existence of a concrete smooth compact orbital of zero integral and
+    positive Coulomb self-energy. Two separated nonnegative normalized
+    bumps make positivity elementary, avoiding an unformalized
+    electrostatic Poisson identity. -/
+theorem localized_zero_mean_orbital :
+    ∃ v : Position → ℝ, ContDiff ℝ ∞ v ∧ HasCompactSupport v ∧
+      (∀ x, 2 ≤ ‖x‖ → v x = 0) ∧ (∫ x, v x) = 0 ∧
+      (∫ x, (v x)^2) = 1 ∧ 0 < coulombBilinear v v := by
+  obtain ⟨e,he⟩ := exists_norm_eq Position (by norm_num : (0 : ℝ) ≤ 1)
+  let B₀ : ContDiffBump (0 : Position) := ⟨1/16,1/8,by norm_num,by norm_num⟩
+  let B₁ : ContDiffBump e := ⟨1/16,1/8,by norm_num,by norm_num⟩
+  let f := B₀.normed (volume : Measure Position)
+  let g := B₁.normed (volume : Measure Position)
+  have hs₀ : ContDiff ℝ ∞ f := B₀.contDiff_normed
+  have hs₁ : ContDiff ℝ ∞ g := B₁.contDiff_normed
+  have hc₀ : HasCompactSupport f := B₀.hasCompactSupport_normed
+  have hc₁ : HasCompactSupport g := B₁.hasCompactSupport_normed
+  have hn₀ : ∀ x, 0 ≤ f x := B₀.nonneg_normed
+  have hn₁ : ∀ x, 0 ≤ g x := B₁.nonneg_normed
+  have hm₀ : (∫ x, f x) = 1 := B₀.integral_normed
+  have hm₁ : (∫ x, g x) = 1 := B₁.integral_normed
+  have hz₀ (x : Position) (hx : (1/8 : ℝ) ≤ dist x 0) : f x = 0 := by
+    change B₀ x / (∫ y, B₀ y) = 0
+    rw [B₀.zero_of_le_dist hx,zero_div]
+  have hz₁ (x : Position) (hx : (1/8 : ℝ) ≤ dist x e) : g x = 0 := by
+    change B₁ x / (∫ y, B₁ y) = 0
+    rw [B₁.zero_of_le_dist hx,zero_div]
+  let w (x : Position) := f x-g x
+  have hs : ContDiff ℝ ∞ w := hs₀.sub hs₁
+  have hc : HasCompactSupport w := hc₀.sub hc₁
+  have hd : dist (0 : Position) e = 1 := by simpa [dist_comm (0 : Position) e,dist_zero_right] using he
+  have hself₀ := coulombBilinear_self_lower f 0 (1/8) (by norm_num)
+    hs₀.continuous hc₀ hn₀ hm₀ hz₀
+  have hself₁ := coulombBilinear_self_lower g e (1/8) (by norm_num)
+    hs₁.continuous hc₁ hn₁ hm₁ hz₁
+  have hcross := coulombBilinear_cross_upper f g 0 e (1/8)
+    (by rw [hd]; norm_num) hs₀.continuous hs₁.continuous hc₀ hc₁
+    hn₀ hn₁ hm₀ hm₁ hz₀ hz₁
+  have hD : 0 < coulombBilinear w w := by
+    dsimp [w]
+    rw [coulombBilinear_sub_self f g hs₀.continuous hs₁.continuous hc₀ hc₁]
+    rw [hd] at hcross
+    norm_num at hself₀ hself₁ hcross
+    linarith
+  have hw0 : w 0 ≠ 0 := by
+    have hg0 := hz₁ 0 (by rw [hd]; norm_num)
+    have hf0 : f 0 > 0 := by
+      change 0 < B₀ 0 / (∫ y, B₀ y)
+      apply div_pos _ B₀.integral_pos
+      rw [B₀.one_of_mem_closedBall (by simp [B₀])]
+      norm_num
+    dsimp [w]
+    rw [hg0,sub_zero]
+    exact ne_of_gt hf0
+  have hnorm := integral_sq_pos_of_nonzero w hs.continuous hc 0 hw0
+  let b := (Real.sqrt (∫ x, (w x)^2))⁻¹
+  have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hnorm)
+  refine ⟨fun x => b*w x,?_,?_,?_,?_,?_,?_⟩
+  · exact contDiff_const.mul hs
+  · apply HasCompactSupport.intro hc
+    intro x hx
+    have hz : w x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  · intro x hx
+    have h0 : (1/8 : ℝ) ≤ dist x 0 := by rw [dist_zero_right]; linarith
+    have h1 : (1/8 : ℝ) ≤ dist x e := by
+      have h := dist_triangle x e (0 : Position)
+      rw [dist_zero_right,dist_zero_right,he] at h
+      linarith
+    simp [w,hz₀ x h0,hz₁ x h1]
+  · have hw : (∫ x, w x) = 0 := by
+      dsimp [w]
+      rw [integral_sub (hs₀.continuous.integrable_of_hasCompactSupport hc₀)
+        (hs₁.continuous.integrable_of_hasCompactSupport hc₁),hm₀,hm₁,sub_self]
+    rw [integral_const_mul,hw,mul_zero]
+  · simp_rw [mul_pow]
+    rw [integral_const_mul]
+    dsimp [b]
+    rw [inv_pow,Real.sq_sqrt hnorm.le,inv_mul_cancel₀ hnorm.ne']
+  · rw [coulombBilinear_const_mul_self]
+    exact mul_pos (sq_pos_of_pos hb) hD
+
+end PC000597
+
+#print axioms PC000597.coulombKernel_nonneg
+#print axioms PC000597.volume_pair_ae_ne
+#print axioms PC000597.coulombBilinear_self_lower
+#print axioms PC000597.coulombBilinear_cross_upper
+#print axioms PC000597.coulombBilinear_sub_self
+#print axioms PC000597.coulombBilinear_const_mul_self
+#print axioms PC000597.integral_sq_pos_of_nonzero
+#print axioms PC000597.localized_zero_mean_orbital
+
+namespace PC000597
+
+/-- A fixed normalized condensate with a constant positive plateau. -/
+theorem normalized_plateau_orbital :
+    ∃ (u : Position → ℝ) (b : ℝ), 0 < b ∧ ContDiff ℝ ∞ u ∧
+      (∀ x, 5 ≤ ‖x‖ → u x = 0) ∧
+      (∀ x, ‖x‖ ≤ 4 → u x = b) ∧ (∫ x, (u x)^2) = 1 := by
+  let B : ContDiffBump (0 : Position) := ⟨4,5,by norm_num,by norm_num⟩
+  have hB0 : B 0 = 1 := B.one_of_mem_closedBall (by simp [B])
+  have hn := integral_sq_pos_of_nonzero B B.continuous B.hasCompactSupport 0
+    (by rw [hB0]; norm_num)
+  let b := (Real.sqrt (∫ x : Position, (B x)^2))⁻¹
+  have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hn)
+  refine ⟨fun x => b*B x,b,hb,contDiff_const.mul B.contDiff,?_,?_,?_⟩
+  · intro x hx
+    have h : B.rOut ≤ dist x 0 := by simpa [B,dist_zero_right] using hx
+    change b * B x = 0
+    rw [B.zero_of_le_dist h,mul_zero]
+  · intro x hx
+    have h : x ∈ Metric.closedBall (0 : Position) B.rIn := by
+      simpa [B,Metric.mem_closedBall,dist_zero_right] using hx
+    change b * B x = b
+    rw [B.one_of_mem_closedBall h,mul_one]
+  · simp_rw [mul_pow]
+    rw [integral_const_mul]
+    dsimp [b]
+    rw [inv_pow,Real.sq_sqrt hn.le,inv_mul_cancel₀ hn.ne']
+
+def cubicGridIndex (L : ℕ) : Fin (L^3) ≃ (Fin 3 → Fin L) :=
+  Fintype.equivOfCardEq (by simp [Fintype.card_fun])
+
+def cubicGridCenter (L : ℕ) (j : Fin (L^3)) : Position :=
+  (EuclideanSpace.equiv (Fin 3) ℝ).symm (fun i =>
+    ((cubicGridIndex L j i).val : ℝ)/(L : ℝ))
+
+theorem cubicGridCenter_apply (L : ℕ) (j : Fin (L^3)) (i : Fin 3) :
+    cubicGridCenter L j i = ((cubicGridIndex L j i).val : ℝ)/(L : ℝ) := rfl
+
+theorem cubicGridCenter_norm_le (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) :
+    ‖cubicGridCenter L j‖ ≤ 2 := by
+  have hpos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hcoord (i : Fin 3) : 0 ≤ cubicGridCenter L j i ∧
+      cubicGridCenter L j i ≤ 1 := by
+    rw [cubicGridCenter_apply]
+    constructor
+    · positivity
+    · apply (div_le_iff₀ hpos).2
+      have h : ((cubicGridIndex L j i).val : ℝ) < (L : ℝ) := by
+        exact_mod_cast (cubicGridIndex L j i).isLt
+      linarith
+  have hs : ‖cubicGridCenter L j‖^2 ≤ 3 := by
+    rw [EuclideanSpace.real_norm_sq_eq]
+    calc
+      _ ≤ ∑ _i : Fin 3, (1 : ℝ) :=
+        Finset.sum_le_sum fun i _ => by
+          nlinarith [(hcoord i).1,(hcoord i).2,
+            mul_nonneg (hcoord i).1 (sub_nonneg.mpr (hcoord i).2)]
+      _ = 3 := by simp
+  nlinarith [norm_nonneg (cubicGridCenter L j)]
+
+/-- Distinct grid centers are separated by at least one grid spacing. -/
+theorem cubicGridCenter_separated (L : ℕ) (hL : 0 < L)
+    (j k : Fin (L^3)) (hjk : j ≠ k) :
+    1/(L : ℝ) ≤ dist (cubicGridCenter L j) (cubicGridCenter L k) := by
+  classical
+  have hne : cubicGridIndex L j ≠ cubicGridIndex L k :=
+    fun h => hjk ((cubicGridIndex L).injective h)
+  obtain ⟨i,hi⟩ : ∃ i, cubicGridIndex L j i ≠ cubicGridIndex L k i := by
+    by_contra! h
+    exact hne (funext h)
+  let p := cubicGridIndex L j i
+  let q := cubicGridIndex L k i
+  have hpq : p.val ≠ q.val := fun h => hi (Fin.ext h)
+  have hpos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have habs : (1 : ℝ) ≤ |(p.val : ℝ)-(q.val : ℝ)| := by
+    rcases lt_or_gt_of_ne hpq with h|h
+    · have hh : p.val+1 ≤ q.val := by omega
+      have hh' : (p.val : ℝ)+1 ≤ (q.val : ℝ) := by exact_mod_cast hh
+      rw [abs_of_nonpos (by linarith)]
+      linarith
+    · have hh : q.val+1 ≤ p.val := by omega
+      have hh' : (q.val : ℝ)+1 ≤ (p.val : ℝ) := by exact_mod_cast hh
+      rw [abs_of_nonneg (by linarith)]
+      linarith
+  calc
+    _ ≤ dist (cubicGridCenter L j i) (cubicGridCenter L k i) := by
+      rw [Real.dist_eq,cubicGridCenter_apply,cubicGridCenter_apply,← sub_div,abs_div,
+        abs_of_pos hpos]
+      exact div_le_div_of_nonneg_right habs hpos.le
+    _ ≤ _ := PiLp.dist_apply_le _ _ i
+
+theorem scaledOrbital_contDiff (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hv : ContDiff ℝ ∞ v) : ContDiff ℝ ∞ (scaledOrbital v c L) := by
+  unfold scaledOrbital
+  fun_prop
+
+/-- Localization to an open ball of radius 2/(8L) centered at each grid point. -/
+theorem gridOrbital_nonzero_dist (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) (x : Position)
+    (hx : scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x ≠ 0) :
+    dist x (cubicGridCenter L j) < 1/(4*(L : ℝ)) := by
+  have hp : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hn : ‖(8*(L : ℝ)) • (x-cubicGridCenter L j)‖ < 2 := by
+    by_contra! h
+    exact hx (by simp [scaledOrbital,hv _ h])
+  rw [norm_smul,Real.norm_of_nonneg (by positivity),← dist_eq_norm] at hn
+  apply (lt_div_iff₀ (by positivity : 0 < 4*(L : ℝ))).2
+  nlinarith
+
+theorem gridOrbital_disjoint (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j k : Fin (L^3)) (hjk : j ≠ k)
+    (x : Position) :
+    scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x *
+      scaledOrbital v (cubicGridCenter L k) (8*(L : ℝ)) x = 0 := by
+  by_contra h
+  have hj := gridOrbital_nonzero_dist v hv L hL j x (fun hz => h (by rw [hz,zero_mul]))
+  have hk := gridOrbital_nonzero_dist v hv L hL k x (fun hz => h (by rw [hz,mul_zero]))
+  have ht := dist_triangle (cubicGridCenter L j) x (cubicGridCenter L k)
+  rw [dist_comm (cubicGridCenter L j) x] at ht
+  have hsep := cubicGridCenter_separated L hL j k hjk
+  have hp : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL
+  have hEq : 1/(4*(L : ℝ)) = (1/(L : ℝ))/4 := by ring
+  rw [hEq] at hj hk
+  linarith [div_pos (by norm_num : (0 : ℝ)<1) hp]
+
+theorem gridOrbital_inside_plateau (v : Position → ℝ)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (L : ℕ) (hL : 0 < L) (j : Fin (L^3)) (x : Position)
+    (hx : scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) x ≠ 0) :
+    ‖x‖ ≤ 4 := by
+  have hd := gridOrbital_nonzero_dist v hv L hL j x hx
+  have hc := cubicGridCenter_norm_le L hL j
+  have ht := dist_triangle x (cubicGridCenter L j) 0
+  rw [dist_zero_right,dist_zero_right] at ht
+  have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL
+  have hfrac : 1/(4*(L : ℝ)) ≤ 1 := by
+    apply (div_le_iff₀ (by positivity : 0 < 4*(L : ℝ))).2
+    linarith
+  linarith
+
+/-- The actual finite orthonormal family used in the trial state. -/
+def localizedFamily (u v : Position → ℝ) (L : ℕ) :
+    Option (Fin (L^3)) → Position → ℝ
+  | none => u
+  | some j => scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ))
+
+theorem localizedFamily_smooth (u v : Position → ℝ) (L : ℕ)
+    (hu : ContDiff ℝ ∞ u) (hv : ContDiff ℝ ∞ v) :
+    ∀ r, ContDiff ℝ ∞ (localizedFamily u v L r) := by
+  intro r
+  cases r with
+  | none => exact hu
+  | some j => exact scaledOrbital_contDiff _ _ _ hv
+
+theorem localizedFamily_zero_outside (u v : Position → ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, 5 ≤ ‖x‖ → u x = 0)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    ∀ r x, x ∉ Metric.closedBall (0 : Position) 5 → localizedFamily u v L r x = 0 := by
+  intro r x hx
+  have hn : 5 < ‖x‖ := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
+  cases r with
+  | none => exact hu x hn.le
+  | some j =>
+    by_contra h
+    exact (not_le_of_gt (by linarith : 4 < ‖x‖))
+      (gridOrbital_inside_plateau v hv L hL j x h)
+
+theorem localizedFamily_compact (u v : Position → ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, 5 ≤ ‖x‖ → u x = 0)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    ∀ r, HasCompactSupport (localizedFamily u v L r) := by
+  intro r
+  exact HasCompactSupport.intro (isCompact_closedBall (0 : Position) 5)
+    (localizedFamily_zero_outside u v L hL hu hv r)
+
+theorem localizedFamily_plateau_product (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hu : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hv : ∀ x, 2 ≤ ‖x‖ → v x = 0) (j : Fin (L^3)) (x : Position) :
+    u x * localizedFamily u v L (some j) x =
+      b * localizedFamily u v L (some j) x := by
+  by_cases hx : localizedFamily u v L (some j) x = 0
+  · rw [hx,mul_zero,mul_zero]
+  · rw [hu x (gridOrbital_inside_plateau v hv L hL j x hx)]
+
+theorem localizedFamily_orthonormal (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hup : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hvz : ∀ x, 2 ≤ ‖x‖ → v x = 0)
+    (hun : (∫ x, (u x)^2) = 1) (hvn : (∫ x, (v x)^2) = 1)
+    (hvm : (∫ x, v x) = 0) :
+    ∀ r t, (∫ y, localizedFamily u v L r y * localizedFamily u v L t y) =
+      if r = t then 1 else 0 := by
+  classical
+  have hscale : 0 < 8*(L : ℝ) := by positivity
+  intro r t
+  cases r with
+  | none =>
+    cases t with
+    | none => simpa [localizedFamily,pow_two] using hun
+    | some j =>
+      change (∫ y, u y * localizedFamily u v L (some j) y) = 0
+      simp_rw [localizedFamily_plateau_product u v b L hL hup hvz j]
+      rw [integral_const_mul]
+      change b * (∫ y, scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) y) = 0
+      rw [scaledOrbital_zero_mean _ _ _ hscale hvm,mul_zero]
+  | some j =>
+    cases t with
+    | none =>
+      simp_rw [mul_comm (localizedFamily u v L (some j) _)]
+      change (∫ y, u y * localizedFamily u v L (some j) y) = 0
+      simp_rw [localizedFamily_plateau_product u v b L hL hup hvz j]
+      rw [integral_const_mul]
+      change b * (∫ y, scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)) y) = 0
+      rw [scaledOrbital_zero_mean _ _ _ hscale hvm,mul_zero]
+    | some k =>
+      by_cases h : j = k
+      · subst k
+        simpa [localizedFamily,pow_two] using
+          scaledOrbital_norm v (cubicGridCenter L j) (8*(L : ℝ)) hscale hvn
+      · simp only [Option.some.injEq,h,if_false]
+        simp_rw [localizedFamily,gridOrbital_disjoint v hvz L hL j k h]
+        simp
+
+/-- Exchange/pairing matrix elements diverge in total like the grid scale,
+    while the condensate orbital stays fixed. -/
+theorem localizedFamily_exchange_sum (u v : Position → ℝ) (b : ℝ) (L : ℕ)
+    (hL : 0 < L) (hup : ∀ x, ‖x‖ ≤ 4 → u x = b)
+    (hvz : ∀ x, 2 ≤ ‖x‖ → v x = 0) :
+    (∑ j : Fin (L^3), twoBodyOrbitalMatrix (localizedFamily u v L)
+      coulombKernel none (some j) (some j) none) =
+      b^2*(L : ℝ)/64 * coulombBilinear v v := by
+  have hscale : 0 < 8*(L : ℝ) := by positivity
+  have hterm (j : Fin (L^3)) :
+      twoBodyOrbitalMatrix (localizedFamily u v L) coulombKernel none (some j) (some j) none =
+        b^2 * ((8*(L : ℝ))^2)⁻¹ * coulombBilinear v v := by
+    let w := localizedFamily u v L (some j)
+    have hp (x : Position) : u x * w x = b*w x :=
+      localizedFamily_plateau_product u v b L hL hup hvz j x
+    calc
+      _ = coulombBilinear (fun x => b*w x) (fun x => b*w x) := by
+        unfold twoBodyOrbitalMatrix coulombBilinear
+        apply integral_congr_ae
+        filter_upwards [] with z
+        change coulombKernel z * (u z.1*w z.1) * (w z.2*u z.2) = _
+        rw [mul_comm (w z.2),hp,hp]
+        ring
+      _ = _ := by
+        rw [coulombBilinear_const_mul_self]
+        change b^2 * coulombBilinear
+          (scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ)))
+          (scaledOrbital v (cubicGridCenter L j) (8*(L : ℝ))) = _
+        rw [scaledOrbital_coulomb _ _ _ hscale]
+        ring
+  simp_rw [hterm]
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul,Nat.cast_pow]
+  have hne : (L : ℝ) ≠ 0 := by positivity
+  field_simp [hne] <;> ring
+
+end PC000597
+
+#print axioms PC000597.normalized_plateau_orbital
+#print axioms PC000597.cubicGridCenter_norm_le
+#print axioms PC000597.cubicGridCenter_separated
+#print axioms PC000597.scaledOrbital_contDiff
+#print axioms PC000597.gridOrbital_nonzero_dist
+#print axioms PC000597.gridOrbital_disjoint
+#print axioms PC000597.gridOrbital_inside_plateau
+#print axioms PC000597.localizedFamily_smooth
+#print axioms PC000597.localizedFamily_zero_outside
+#print axioms PC000597.localizedFamily_compact
+#print axioms PC000597.localizedFamily_plateau_product
+#print axioms PC000597.localizedFamily_orthonormal
+#print axioms PC000597.localizedFamily_exchange_sum
+
+namespace PC000597
+
+/-- Products of compactly supported continuous orbitals are integrable. -/
+theorem compactOrbital_product_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j)) :
+    ∀ j k, Integrable (fun x => u j x * u k x) volume := by
+  intro j k
+  have hs : HasCompactSupport (fun x => u j x * u k x) := by
+    apply HasCompactSupport.intro (hc j)
+    intro x hx
+    have hz : u j x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  exact ((hu j).mul (hu k)).integrable_of_hasCompactSupport hs
+
+theorem pairing_beta_half :
+    (Real.sqrt 2*(1/2 : ℝ)-2*(1/2 : ℝ)^2)/(1+(1/2 : ℝ)^2) =
+      2*(Real.sqrt 2-1)/5 := by ring
+
+theorem pairing_beta_half_pos : 0 < 2*(Real.sqrt 2-1)/5 := by
+  have h : (1 : ℝ) < Real.sqrt 2 := by
+    have hsq := Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)
+    nlinarith [Real.sqrt_nonneg 2]
+  linarith
+
+/-- For every positive coupling, select finite numbers of orbitals and
+    particles whose continuous-background energy is strictly negative,
+    even with the coarser verified kinetic upper bound. -/
+theorem exists_negative_paired_background (α : ℝ) (hα : 0 < α) :
+    ∃ (N K : ℕ) (u : Option (Fin K) → Position → ℝ),
+      2*K ≤ N+2 ∧
+      (∀ j, ContDiff ℝ ∞ (u j)) ∧
+      (∀ j x, x ∉ Metric.closedBall (0 : Position) 5 → u j x = 0) ∧
+      (∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0) ∧
+      (2/Real.pi)*(((N+2 : ℕ) : ℝ) +
+        spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))) +
+        α*pairedBackgroundEnergy N K (1/2) u < 0 := by
+  obtain ⟨u₀,b,hb,hu₀,huz,hup,hun⟩ := normalized_plateau_orbital
+  obtain ⟨v,hv,hvc,hvz,hvm,hvn,hD⟩ := localized_zero_mean_orbital
+  let β : ℝ := 2*(Real.sqrt 2-1)/5
+  let C : ℝ := b^2*coulombBilinear v v/64
+  let t : ℝ := (2/Real.pi)*(1+orbitalGradientEnergy u₀)
+  have hβ : 0 < β := pairing_beta_half_pos
+  have hC : 0 < C := by dsimp [C]; positivity
+  have hcoef : 0 < α*β*C := mul_pos (mul_pos hα hβ) hC
+  obtain ⟨L,hL⟩ := exists_nat_gt (max 1 (t/(α*β*C)))
+  have hLpos : 0 < L := by
+    have h : (1 : ℝ) < (L : ℝ) := lt_of_le_of_lt (le_max_left _ _) hL
+    exact_mod_cast (show (0 : ℝ) < (L : ℝ) by linarith)
+  have hlarge : t < (L : ℝ)*(α*β*C) :=
+    (div_lt_iff₀ hcoef).mp (lt_of_le_of_lt (le_max_right _ _) hL)
+  let K := L^3
+  let u : Option (Fin K) → Position → ℝ := localizedFamily u₀ v L
+  let B := Metric.closedBall (0 : Position) 5
+  have hB : IsCompact B := isCompact_closedBall _ _
+  have hs : ∀ j, ContDiff ℝ ∞ (u j) :=
+    localizedFamily_smooth u₀ v L hu₀ hv
+  have hz : ∀ j x, x ∉ B → u j x = 0 :=
+    localizedFamily_zero_outside u₀ v L hLpos huz hvz
+  have hc : ∀ j, HasCompactSupport (u j) :=
+    localizedFamily_compact u₀ v L hLpos huz hvz
+  have hi := compactOrbital_product_integrable u (fun j => (hs j).continuous) hc
+  have ho : ∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0 :=
+    localizedFamily_orthonormal u₀ v b L hLpos hup hvz hun hvn hvm
+  have hX : (∑ j : Fin K, twoBodyOrbitalMatrix u coulombKernel none (some j) (some j) none) =
+      (L : ℝ)*C := by
+    dsimp [u,K,C]
+    rw [localizedFamily_exchange_sum u₀ v b L hLpos hup hvz]
+    ring
+  let D := twoBodyOrbitalMatrix u coulombKernel none none none none
+  have hD0 : 0 ≤ D := by
+    unfold D twoBodyOrbitalMatrix
+    apply integral_nonneg
+    intro z
+    exact mul_nonneg (mul_nonneg (coulombKernel_nonneg z) (mul_self_nonneg _)) (mul_self_nonneg _)
+  let T (N : ℕ) := (2/Real.pi)*(1+
+    spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))/((N+2 : ℕ) : ℝ))
+  let V (N : ℕ) := pairedBackgroundEnergy N K (1/2) u/((N+2 : ℕ) : ℝ)
+  have hT : Tendsto T atTop (𝓝 t) := by
+    have h := pairedSpatialState_gradient_tendsto K (1/2) u hs hc hi ho
+    exact tendsto_const_nhds.mul (tendsto_const_nhds.add h)
+  have hV : Tendsto V atTop (𝓝 (-D/2-β*((L : ℝ)*C))) := by
+    have h := pairedBackgroundEnergy_tendsto K (1/2) u B hB
+      (fun j => (hs j).continuous) hz hi ho
+    rw [pairing_beta_half,hX] at h
+    exact h
+  have hneg : t+α*(-D/2-β*((L : ℝ)*C)) < 0 := by
+    have he : α*β*((L : ℝ)*C) = (L : ℝ)*(α*β*C) := by ring
+    have hh : 0 ≤ α*D/2 := by positivity
+    linarith
+  obtain ⟨N,hN,_,hE⟩ := finite_negative_energy_of_limits (2*K) α t
+    (-D/2-β*((L : ℝ)*C)) T V hT hV hneg
+  refine ⟨N,K,u,by omega,hs,hz,ho,?_⟩
+  have hpos : (0 : ℝ) < ((N+2 : ℕ) : ℝ) := by positivity
+  have he := mul_neg_of_neg_of_pos hE hpos
+  dsimp [T,V] at he
+  have hEq : ((2/Real.pi)*(1+
+      spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))/((N+2 : ℕ) : ℝ)) +
+        α*(pairedBackgroundEnergy N K (1/2) u/((N+2 : ℕ) : ℝ))) *
+        ((N+2 : ℕ) : ℝ) =
+      (2/Real.pi)*(((N+2 : ℕ) : ℝ)+
+        spatialGradientEnergy (pairedSpatialState (N+2) K u (1/2))) +
+        α*pairedBackgroundEnergy N K (1/2) u := by
+    field_simp [hpos.ne'] <;> ring
+  rwa [hEq] at he
+
+end PC000597
+
+#print axioms PC000597.exists_negative_paired_background
+
+namespace PC000597
+
+def orbitalLaw (u : Position → ℝ) : Measure Position :=
+  volume.withDensity (fun x => ENNReal.ofReal ((u x)^2))
+
+theorem orbitalLaw_probability (u : Position → ℝ)
+    (hi : Integrable (fun x => (u x)^2) volume)
+    (hn : (∫ x, (u x)^2) = 1) :
+    IsProbabilityMeasure (orbitalLaw u) := by
+  constructor
+  unfold orbitalLaw
+  rw [withDensity_apply _ MeasurableSet.univ,setLIntegral_univ,
+    ← ofReal_integral_eq_lintegral_ofReal hi
+      (Filter.Eventually.of_forall fun x => sq_nonneg (u x)),hn,ENNReal.ofReal_one]
+
+instance orbitalLaw_nullSingleton (u : Position → ℝ) :
+    NullSingletonClass (orbitalLaw u) := by
+  unfold orbitalLaw
+  infer_instance
+
+theorem orbitalLaw_integral (u f : Position → ℝ) (hu : Continuous u) :
+    (∫ x, f x ∂orbitalLaw u) = ∫ x, (u x)^2*f x := by
+  unfold orbitalLaw
+  rw [integral_withDensity_eq_integral_toReal_smul (by fun_prop)
+    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
+  simp only [ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul]
+
+theorem orbitalLaw_integrable (u f : Position → ℝ) (hu : Continuous u)
+    (hi : Integrable (fun x => (u x)^2*f x) volume) :
+    Integrable f (orbitalLaw u) := by
+  unfold orbitalLaw
+  apply (integrable_withDensity_iff_integrable_smul' (by fun_prop)
+    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)).2
+  simpa only [ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul] using hi
+
+theorem orbitalLaw_pair_integrable_integral (u : Position → ℝ)
+    (hu : Continuous u) (hc : HasCompactSupport u) :
+    Integrable coulombKernel ((orbitalLaw u).prod (orbitalLaw u)) ∧
+    (∫ z, coulombKernel z ∂((orbitalLaw u).prod (orbitalLaw u))) =
+      coulombBilinear (fun x => (u x)^2) (fun x => (u x)^2) := by
+  let f (x : Position) := ENNReal.ofReal ((u x)^2)
+  have hf : Measurable f := by dsimp [f]; fun_prop
+  have hff : Measurable (fun z : Position × Position => f z.1*f z.2) := by fun_prop
+  have hfin : ∀ᵐ z : Position × Position ∂(volume.prod volume), f z.1*f z.2 < ⊤ :=
+    Filter.Eventually.of_forall fun z => ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top
+  have hsq : HasCompactSupport (fun x => (u x)^2) := by
+    apply HasCompactSupport.intro hc
+    intro x hx
+    have hz : u x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have hi := coulombBilinear_integrable (fun x => (u x)^2) (fun x => (u x)^2)
+    (hu.pow 2) (hu.pow 2) hsq hsq
+  change Integrable coulombKernel ((volume.withDensity f).prod (volume.withDensity f)) ∧ _
+  have hprod : (orbitalLaw u).prod (orbitalLaw u) =
+      (volume.prod volume).withDensity (fun z : Position × Position => f z.1*f z.2) :=
+    prod_withDensity hf hf
+  rw [← show orbitalLaw u = volume.withDensity f from rfl,hprod]
+  have he (z : Position × Position) :
+      (f z.1*f z.2).toReal • coulombKernel z =
+        coulombKernel z*((u z.1)^2*(u z.2)^2) := by
+    simp only [f,ENNReal.toReal_mul,ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul]
+    ring
+  constructor
+  · apply (integrable_withDensity_iff_integrable_smul' hff hfin).2
+    simpa only [he] using hi
+  · rw [integral_withDensity_eq_integral_toReal_smul hff hfin]
+    simp only [he,coulombBilinear]
+
+theorem pointPotential_measurable (u : Position → ℝ) (hu : Continuous u) :
+    Measurable (condensatePotential u coulombKernel) := by
+  have h : Measurable (fun z : Position × Position =>
+      coulombKernel z*(u z.1*u z.1)) := by
+    unfold coulombKernel
+    fun_prop
+  exact h.stronglyMeasurable.integral_prod_left'.measurable
+
+/-- Averaging a point-nucleus potential against the normalized condensate
+    density reproduces the exact two-body orbital integral. -/
+theorem orbitalLaw_pointPotential (u : Position → ℝ)
+    (v : Position → ℝ) (hu : Continuous u) (hv : Continuous v)
+    (hcu : HasCompactSupport u) (hcv : HasCompactSupport v) :
+    Integrable (condensatePotential v coulombKernel) (orbitalLaw u) ∧
+    (∫ R, condensatePotential v coulombKernel R ∂orbitalLaw u) =
+      coulombBilinear (fun x => (u x)^2) (fun x => (v x)^2) := by
+  have hsu : HasCompactSupport (fun x => (u x)^2) := by
+    apply HasCompactSupport.intro hcu
+    intro x hx
+    have hz : u x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have hsv : HasCompactSupport (fun x => (v x)^2) := by
+    apply HasCompactSupport.intro hcv
+    intro x hx
+    have hz : v x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have hi := coulombBilinear_integrable (fun x => (v x)^2) (fun x => (u x)^2)
+    (hv.pow 2) (hu.pow 2) hsv hsu
+  let F (z : Position × Position) := coulombKernel z*((v z.1)^2*(u z.2)^2)
+  have hF : Integrable F (volume.prod volume) := hi
+  have he (y : Position) : (∫ x, F (x,y)) = (u y)^2 * condensatePotential v coulombKernel y := by
+    unfold F condensatePotential
+    simp_rw [pow_two]
+    calc
+      _ = ∫ x, (coulombKernel (x,y)*(v x*v x))*(u y*u y) := by
+        apply integral_congr_ae
+        filter_upwards [] with x
+        ring
+      _ = _ := by rw [integral_mul_const,mul_comm]
+  constructor
+  · apply orbitalLaw_integrable u _ hu
+    simpa only [he] using hF.integral_prod_right
+  · rw [orbitalLaw_integral u _ hu,← coulombBilinear_swap (fun x => (v x)^2) (fun x => (u x)^2)]
+    unfold coulombBilinear
+    change _ = ∫ z, F z ∂(volume.prod volume)
+    rw [integral_prod_symm F hi]
+    simp only [he]
+
+end PC000597
+
+#print axioms PC000597.orbitalLaw_probability
+#print axioms PC000597.orbitalLaw_pair_integrable_integral
+#print axioms PC000597.orbitalLaw_pointPotential
+
+namespace PC000597
+
+theorem nuclearLaw_integrable_one (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) (f : Position → ℝ)
+    (hf : Integrable f ν) :
+    Integrable (fun R : Fin M → Position => f (R a)) (nuclearLaw M ν) := by
+  have hp : MeasurePreserving (fun R : Fin M → Position => R a)
+      (nuclearLaw M ν) ν := ⟨measurable_pi_apply a,nuclearLaw_marginal M ν a⟩
+  exact hp.integrable_comp_of_integrable hf
+
+theorem nuclearLaw_integrable_pair (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b)
+    (f : Position × Position → ℝ) (hf : Integrable f (ν.prod ν)) :
+    Integrable (fun R : Fin M → Position => f (R a,R b)) (nuclearLaw M ν) := by
+  have hp : MeasurePreserving (fun R : Fin M → Position => (R a,R b))
+      (nuclearLaw M ν) (ν.prod ν) := ⟨by fun_prop,nuclearLaw_pair_marginal M ν a b hab⟩
+  exact hp.integrable_comp_of_integrable hf
+
+theorem nuclearLaw_pair_sum (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (f : Position × Position → ℝ)
+    (hm : Measurable f) (hi : Integrable f (ν.prod ν)) :
+    Integrable (fun R : Fin M → Position =>
+      ∑ a : Fin M, ∑ b : Fin M, if a < b then f (R a,R b) else 0) (nuclearLaw M ν) ∧
+    (∫ R : Fin M → Position, (∑ a : Fin M, ∑ b : Fin M,
+      if a < b then f (R a,R b) else 0) ∂nuclearLaw M ν) =
+      (M : ℝ)*((M : ℝ)-1)/2*(∫ z, f z ∂ν.prod ν) := by
+  classical
+  have h (a b : Fin M) : Integrable (fun R : Fin M → Position =>
+      if a < b then f (R a,R b) else 0) (nuclearLaw M ν) := by
+    by_cases hab : a < b
+    · simp only [hab,if_true]
+      exact nuclearLaw_integrable_pair M ν a b (ne_of_lt hab) f hi
+    · simp [hab]
+  constructor
+  · exact integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => h a b
+  · rw [integral_finsetSum _ (fun a _ => integrable_finsetSum _ fun b _ => h a b)]
+    simp_rw [integral_finsetSum _ (fun b _ => h _ b)]
+    have he (a b : Fin M) :
+        (∫ R : Fin M → Position, (if a < b then f (R a,R b) else 0) ∂nuclearLaw M ν) =
+          if a < b then (∫ z, f z ∂ν.prod ν) else 0 := by
+      by_cases hab : a < b
+      · simp only [hab,if_true]
+        exact nuclearLaw_integral_pair M ν a b (ne_of_lt hab) f hm
+      · simp [hab]
+    simp_rw [he]
+    exact unordered_pair_sum_const M _
+
+/-- The exact finite-nucleus scalar potential energy of the paired state.
+    This formula is derived below from the original configuration integral. -/
+def pairedPointScalar (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (R : Fin M → Position) : ℝ :=
+  pairedTwoBodyScaledSum N K a u coulombKernel / 2 -
+  (((N+2 : ℕ) : ℝ)/(M : ℝ)) *
+    (∑ b : Fin M, ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+      condensatePotential (u r) coulombKernel (R b)) +
+  (((N+2 : ℕ) : ℝ)/(M : ℝ))^2 *
+    (∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0)
+
+theorem twoBodyOrbitalMatrix_density (u : Position → ℝ)
+    (v : Position → ℝ) :
+    coulombBilinear (fun x => (u x)^2) (fun x => (v x)^2) =
+      ∫ z : Position × Position, coulombKernel z*(u z.1*u z.1)*(v z.2*v z.2)
+        ∂(volume.prod volume) := by
+  unfold coulombBilinear
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+theorem pairedPointScalar_average (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hM : 0 < M) (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j))
+    (hi : Integrable (fun x => (u none x)^2) volume)
+    (hn : (∫ x, (u none x)^2) = 1) :
+    Integrable (pairedPointScalar N K M a u) (nuclearLaw M (orbitalLaw (u none))) ∧
+    (∫ R, pairedPointScalar N K M a u R ∂nuclearLaw M (orbitalLaw (u none))) =
+      pairedBackgroundScalar N K a u coulombKernel -
+        (((N+2 : ℕ) : ℝ)^2/(2*(M : ℝ))) *
+          twoBodyOrbitalMatrix u coulombKernel none none none none := by
+  classical
+  let ν := orbitalLaw (u none)
+  letI : IsProbabilityMeasure ν := orbitalLaw_probability (u none) hi hn
+  let μ := nuclearLaw M ν
+  let P (r : Option (Fin K)) := condensatePotential (u r) coulombKernel
+  let D (r : Option (Fin K)) := twoBodyOrbitalMatrix u coulombKernel none r none r
+  let m (r : Option (Fin K)) := pairedSingleMean (N+2) K a r
+  let n : ℝ := ((N+2 : ℕ) : ℝ)
+  let z : ℝ := n/(M : ℝ)
+  let E : ℝ := pairedTwoBodyScaledSum N K a u coulombKernel/2
+  let A (R : Fin M → Position) : ℝ := ∑ b : Fin M, ∑ r : Option (Fin K), m r * P r (R b)
+  let B (R : Fin M → Position) : ℝ :=
+    ∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0
+  have hP (r : Option (Fin K)) :
+      Integrable (P r) ν ∧ (∫ x, P r x ∂ν) = D r := by
+    have h := orbitalLaw_pointPotential (u none) (u r) (hu none) (hu r) (hc none) (hc r)
+    rw [twoBodyOrbitalMatrix_density] at h
+    exact h
+  have hK : Measurable coulombKernel := by unfold coulombKernel; fun_prop
+  have hB := orbitalLaw_pair_integrable_integral (u none) (hu none) (hc none)
+  have hB' := nuclearLaw_pair_sum M ν coulombKernel hK hB.1
+  have hBi : Integrable B μ := hB'.1
+  have hBe : (∫ R, B R ∂μ) = (M : ℝ)*((M : ℝ)-1)/2*D none := by
+    rw [show (∫ R, B R ∂μ) = _ from hB'.2]
+    rw [hB.2,twoBodyOrbitalMatrix_density]
+    rfl
+  have hAi (b : Fin M) (r : Option (Fin K)) :
+      Integrable (fun R : Fin M → Position => m r*P r (R b)) μ :=
+    (nuclearLaw_integrable_one M ν b (P r) (hP r).1).const_mul _
+  have hA : Integrable A μ :=
+    integrable_finsetSum _ fun b _ => integrable_finsetSum _ fun r _ => hAi b r
+  have hAe : (∫ R, A R ∂μ) = (M : ℝ)*(∑ r, m r*D r) := by
+    unfold A
+    rw [integral_finsetSum _ (fun b _ => integrable_finsetSum _ fun r _ => hAi b r)]
+    simp_rw [integral_finsetSum _ (fun r _ => hAi _ r),integral_const_mul]
+    simp_rw [show ∀ b : Fin M, ∀ r : Option (Fin K),
+        (∫ R : Fin M → Position, P r (R b) ∂μ) = D r from
+      fun b r => (nuclearLaw_integral_one M ν b (P r)
+        (pointPotential_measurable (u r) (hu r))).trans (hP r).2]
+    simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+  have hconst : Integrable (fun _ : Fin M → Position => E) μ := integrable_const _
+  have he (R : Fin M → Position) :
+      pairedPointScalar N K M a u R = E-z*A R+z^2*B R := rfl
+  have hzi := hA.const_mul z
+  have hbi := hBi.const_mul (z^2)
+  have hM' : 0 < (M : ℝ) := by exact_mod_cast hM
+  constructor
+  · have h := (hconst.sub hzi).add hbi
+    change Integrable (fun R => E-z*A R+z^2*B R) μ at h
+    exact h
+  · simp_rw [he]
+    change (∫ R, ((fun _ : Fin M → Position => E) -
+      (fun R => z*A R) + (fun R => z^2*B R)) R ∂μ) = _
+    rw [integral_add' (hconst.sub hzi) hbi,integral_sub' hconst hzi]
+    simp only [integral_const,measureReal_def,measure_univ,ENNReal.toReal_one,one_smul]
+    rw [integral_const_mul,hAe,integral_const_mul,hBe]
+    change E-z*((M : ℝ)*∑ r, m r*D r)+
+      z^2*((M : ℝ)*((M : ℝ)-1)/2*D none) =
+      E-n*(∑ r, m r*D r)+n^2/2*D none-n^2/(2*(M : ℝ))*D none
+    dsimp [z]
+    field_simp [hM'.ne'] <;> ring
+
+end PC000597
+
+#print axioms PC000597.nuclearLaw_pair_sum
+#print axioms PC000597.pairedPointScalar_average
+
+namespace PC000597
+
+theorem pointOrbital_integrable {ι : Type*} (u : ι → Position → ℝ)
+    (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j))
+    (R : Position) (j k : ι) :
+    Integrable (fun x => (coulombKernel (x,R)*u j x)*u k x) volume := by
+  have hs : HasCompactSupport (fun x => u j x*u k x) := by
+    apply HasCompactSupport.intro (hc j)
+    intro x hx
+    have hz : u j x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have h := LocallyIntegrable.integrable_smul_right_of_hasCompactSupport
+    (coulomb_shift_locallyIntegrable R) ((hu j).mul (hu k)) hs
+  simpa only [coulombKernel,smul_eq_mul,mul_assoc,Pi.mul_apply] using h
+
+theorem pairedState_onebody_integrable (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (V : Position → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y*u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => (V y*u j y)*u k y) volume) :
+    Integrable (fun x : Configuration (N+2) =>
+      (∑ i : Fin (N+2), V (x i))*(pairedSpatialState (N+2) K u a x)^2) volume := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he (x : Configuration (N+2)) :
+      headState u (fun r y => V y*u r y) c x * headState u u c x =
+        V (x 0)*(φ x)^2 := by
+    rw [headState_mul_potential,headState_eq_linearTensor]
+    change _ = V (x 0)*(pairedSpatialState (N+2) K u a x)^2
+    rw [pairedSpatialState_eq_linearTensor]
+    dsimp [c]
+    ring
+  have h₀ : Integrable (fun x => V (x 0)*(φ x)^2) volume := by
+    have h := headState_product_integrable u (fun r y => V y*u r y) u c c hi hv
+    simpa only [he] using h
+  have hI (i : Fin (N+2)) : Integrable (fun x => V (x i)*(φ x)^2) volume := by
+    have h := configuration_integrable_perm (Equiv.swap 0 i)
+      (fun x => V (x 0)*(φ x)^2) h₀
+    have hsym : ∀ (σ : Equiv.Perm (Fin (N+2))) x, φ (x ∘ σ) = φ x :=
+      pairedSpatialState_symmetric _ _ _ _
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hsym] using h
+  simp_rw [Finset.sum_mul]
+  exact integrable_finsetSum _ fun i _ => hI i
+
+theorem pairedState_twobody_integrable (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0) :
+    Integrable (fun x : Configuration (N+2) =>
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then coulombKernel (x i,x j) else 0)*
+        (pairedSpatialState (N+2) K u a x)^2) volume := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  let j₀ := Fin.succ (0 : Fin (N+1))
+  have hne : (0 : Fin (N+2)) ≠ j₀ := by simp [j₀]
+  have hi (b d : Fin (N+2) → Option (Fin K)) :=
+    orbitalTensor_twobody_integrable N u b d coulombKernel coulomb_pair_locallyIntegrable L hL hu hz
+  have hf : Integrable (fun x : Configuration (N+2) =>
+      coulombKernel (x 0,x j₀)*(φ x)^2) volume := by
+    have h := linearTensor_twobody_integrable u coulombKernel c c hi
+    simpa only [φ,c,j₀,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using h
+  have hI (i j : Fin (N+2)) : Integrable (fun x : Configuration (N+2) =>
+      (if i < j then coulombKernel (x i,x j) else 0)*(φ x)^2) volume := by
+    by_cases hij : i < j
+    · simp only [hij,if_true]
+      exact symmetric_pair_integrable φ coulombKernel
+        (pairedSpatialState_symmetric (N+2) K u a) 0 j₀ i j hne (ne_of_lt hij) hf
+    · simp [hij]
+  simp_rw [Finset.sum_mul]
+  exact integrable_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hI i j
+
+/-- Identification of the scalar expression with the actual official
+    Coulomb potential integrated against the normalized spatial state. -/
+theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (R : Fin M → Position)
+    (hN : 2*K ≤ N+2) (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (hi : ∀ j k, Integrable (fun y => u j y*u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y*u k y) = if j = k then 1 else 0) :
+    Integrable (fun x : Configuration (N+2) =>
+      coulombPotential R (equalCharges (N+2) M) x*(pairedSpatialState (N+2) K u a x)^2) volume ∧
+    (∫ x : Configuration (N+2),
+      coulombPotential R (equalCharges (N+2) M) x*(pairedSpatialState (N+2) K u a x)^2) =
+      pairedPointScalar N K M a u R := by
+  classical
+  let φ := pairedSpatialState (N+2) K u a
+  let z : ℝ := ((N+2 : ℕ) : ℝ)/(M : ℝ)
+  let E (x : Configuration (N+2)) := (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+    if i < j then coulombKernel (x i,x j) else 0)*(φ x)^2
+  let A (b : Fin M) (x : Configuration (N+2)) :=
+    (∑ i : Fin (N+2), coulombKernel (x i,R b))*(φ x)^2
+  let C : ℝ := ∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0
+  have hc (j : Option (Fin K)) : HasCompactSupport (u j) := HasCompactSupport.intro hL (hz j)
+  have hE : Integrable E volume := pairedState_twobody_integrable N K a u L hL hu hz
+  have hAe (b : Fin M) : Integrable (A b) volume :=
+    pairedState_onebody_integrable N K a u (fun x => coulombKernel (x,R b)) hi
+      (pointOrbital_integrable u hu hc (R b))
+  have hA : Integrable (fun x => ∑ b : Fin M, A b x) volume :=
+    integrable_finsetSum _ fun b _ => hAe b
+  have hnorm := pairedSpatialState_normalized (N+2) K u a hN hi ho
+  have hφc : Continuous φ := by
+    have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
+      funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
+    rw [h]
+    unfold linearTensor
+    have hh (b : Fin (N+2) → Option (Fin K)) : Continuous (orbitalTensor u b) :=
+      orbitalTensor_continuous u b hu
+    fun_prop
+  have hφs : HasCompactSupport φ := by
+    have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
+      funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
+    rw [h]
+    exact linearTensor_hasCompactSupport u _ L hL hz
+  have hφsq : HasCompactSupport (fun x => (φ x)^2) := by
+    apply HasCompactSupport.intro hφs
+    intro x hx
+    have hzero : φ x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hzero]
+  have hφ : Integrable (fun x => (φ x)^2) volume :=
+    (hφc.pow 2).integrable_of_hasCompactSupport hφsq
+  have he (x : Configuration (N+2)) :
+      coulombPotential R (equalCharges (N+2) M) x*(φ x)^2 =
+      E x-z*(∑ b : Fin M, A b x)+(z^2*C)*(φ x)^2 := by
+    unfold coulombPotential E A C equalCharges coulombKernel
+    simp_rw [div_eq_mul_inv,← Finset.mul_sum,← Finset.sum_mul]
+    have hswap : (∑ i : Fin (N+2), ∑ b : Fin M, ‖x i-R b‖⁻¹) =
+        ∑ b : Fin M, ∑ i : Fin (N+2), ‖x i-R b‖⁻¹ := Finset.sum_comm
+    rw [hswap]
+    change ((∑ i : Fin (N+2), ∑ j : Fin (N+2), if i < j then ‖x i-x j‖⁻¹ else 0) -
+      z*(∑ b : Fin M, ∑ i : Fin (N+2), ‖x i-R b‖⁻¹) +
+      (∑ b : Fin M, ∑ c : Fin M, if b < c then z*z*‖R b-R c‖⁻¹ else 0))*(φ x)^2 = _
+    have hsum : (∑ b : Fin M, ∑ c : Fin M,
+        if b < c then z*z*‖R b-R c‖⁻¹ else 0) =
+        z^2*(∑ b : Fin M, ∑ c : Fin M, if b < c then ‖R b-R c‖⁻¹ else 0) := by
+      simp_rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro b _
+      apply Finset.sum_congr rfl
+      intro c _
+      by_cases hbc : b < c <;> simp [hbc,pow_two]
+    change _ = _
+    rw [hsum]
+    ring
+  have hzi := hA.const_mul z
+  have hCi := hφ.const_mul (z^2*C)
+  have hAt (b : Fin M) : (∫ x, A b x) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+        condensatePotential (u r) coulombKernel (R b) := by
+    unfold A
+    rw [pairedSpatialState_onebody_energy N K a u _ hN hi
+      (pointOrbital_integrable u hu hc (R b)) ho]
+    unfold condensatePotential
+    simp only [mul_assoc]
+  constructor
+  · have h := (hE.sub hzi).add hCi
+    change Integrable (fun x => E x-z*(∑ b : Fin M, A b x)+(z^2*C)*(φ x)^2) volume at h
+    simp_rw [← he] at h
+    exact h
+  · change (∫ x, coulombPotential R (equalCharges (N+2) M) x*(φ x)^2) = _
+    simp_rw [he]
+    change (∫ x, ((E-(fun x => z*(∑ b : Fin M, A b x)))+
+      (fun x => (z^2*C)*(φ x)^2)) x) = _
+    rw [integral_add' (hE.sub hzi) hCi,integral_sub' hE hzi,integral_const_mul,
+      integral_finsetSum _ (fun b _ => hAe b)]
+    simp_rw [hAt]
+    rw [integral_const_mul,show (∫ x, (φ x)^2) = 1 from hnorm,mul_one]
+    unfold E
+    rw [pairedSpatialState_twobody_energy N K u a coulombKernel
+      coulomb_pair_locallyIntegrable L hL hu hz ho]
+    rfl
+
+end PC000597
+
+#print axioms PC000597.pairedPointScalar_eq_integral
+
+namespace PC000597
+
+/-- Collapse for arbitrarily many finite point nuclei with equal positive
+    charges. All hypotheses refer to the original official energy form. -/
+theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
+  intro α hα
+  obtain ⟨N,K,u,hN,hs,hz,ho,hneg⟩ := exists_negative_paired_background α hα
+  let L := Metric.closedBall (0 : Position) 5
+  have hL : IsCompact L := isCompact_closedBall _ _
+  have hu (j : Option (Fin K)) : Continuous (u j) := (hs j).continuous
+  have hc (j : Option (Fin K)) : HasCompactSupport (u j) :=
+    HasCompactSupport.intro hL (hz j)
+  have hi := compactOrbital_product_integrable u hu hc
+  have hun : (∫ x, (u none x)^2) = 1 := by
+    simpa only [pow_two,if_true] using ho none none
+  have hui : Integrable (fun x => (u none x)^2) volume := by
+    simpa only [pow_two] using hi none none
+  let φ := pairedSpatialState (N+2) K u (1/2)
+  let c := pairedCoeff (N+2) K (1/2)
+  have hφ : φ = linearTensor u c := funext (pairedSpatialState_eq_linearTensor _ _ _ _)
+  have hφs : ContDiff ℝ ∞ φ := by rw [hφ]; exact linearTensor_contDiff u c hs
+  have hφc : HasCompactSupport φ := by
+    rw [hφ]
+    exact linearTensor_hasCompactSupport u c L hL hz
+  have hφn : (∫ x, (φ x)^2) = 1 :=
+    pairedSpatialState_normalized (N+2) K u (1/2) hN hi ho
+  let ψ := linearTensor_testWaveFunction u c L hL hz hs
+  have hψ : ψ.1 = realSpinLift φ := by rw [hφ]; rfl
+  have hψa : antisymmetric ψ.1 := by
+    rw [hψ]
+    unfold realSpinLift
+    apply spinLift_antisymmetric
+    intro σ x
+    rw [show φ (x ∘ σ) = φ x from pairedSpatialState_symmetric _ _ _ _ σ x]
+  have hkin := realSpinLift_kinetic_bound ψ φ hψ hφs hφc hφn
+  let T : ℝ := (2/Real.pi)*(((N+2 : ℕ) : ℝ)+spatialGradientEnergy φ)
+  let D := twoBodyOrbitalMatrix u coulombKernel none none none none
+  have hD : 0 ≤ D := by
+    unfold D twoBodyOrbitalMatrix
+    apply integral_nonneg
+    intro z
+    exact mul_nonneg (mul_nonneg (coulombKernel_nonneg z) (mul_self_nonneg _)) (mul_self_nonneg _)
+  let ν := orbitalLaw (u none)
+  letI : IsProbabilityMeasure ν := orbitalLaw_probability _ hui hun
+  letI : NullSingletonClass ν := orbitalLaw_nullSingleton _
+  refine ⟨N+2,by omega,?_⟩
+  intro M hM
+  let μ := nuclearLaw M ν
+  let E (R : Fin M → Position) := T+α*pairedPointScalar N K M (1/2) u R
+  have havg0 := pairedPointScalar_average N K M (1/2) u hM hu hc hui hun
+  have havg : (∫ R, E R ∂μ) =
+      T+α*pairedBackgroundEnergy N K (1/2) u -
+        α*((N+2 : ℕ) : ℝ)^2/(2*(M : ℝ))*D := by
+    unfold E
+    have ht : Integrable (fun _ : Fin M → Position => T) μ := integrable_const _
+    have he : Integrable (fun R => α*pairedPointScalar N K M (1/2) u R) μ :=
+      havg0.1.const_mul _
+    rw [integral_add ht he]
+    have hmul : (∫ R : Fin M → Position, α*pairedPointScalar N K M (1/2) u R ∂μ) =
+        α*(∫ R, pairedPointScalar N K M (1/2) u R ∂μ) := integral_const_mul _ _
+    rw [hmul]
+    rw [integral_const]
+    simp only [measureReal_def,measure_univ,ENNReal.toReal_one,one_smul]
+    rw [havg0.2,pairedBackgroundEnergy_eq_scalar N K (1/2) u hN L hL hu hz hi ho]
+    dsimp [D]
+    ring
+  obtain ⟨R,hR,hER⟩ := negative_configuration_of_averaged_energy μ E
+    Function.Injective (nuclearLaw_ae_injective M ν) α
+    (T+α*pairedBackgroundEnergy N K (1/2) u) D (N+2) M hα hM hD hneg havg
+  have hV := pairedPointScalar_eq_integral N K M (1/2) u R hN L hL hu hz hi ho
+  have hpoint (x : Configuration (N+2)) :
+      coulombIntegrand R (equalCharges (N+2) M) ψ.1 x =
+        (coulombPotential R (equalCharges (N+2) M) x*(φ x)^2)*spinFactor (N+2) := by
+    unfold coulombIntegrand
+    rw [hψ,realSpinLift_density]
+    ring
+  have hVI : Integrable (coulombIntegrand R (equalCharges (N+2) M) ψ.1) volume := by
+    have h := hV.1.mul_const (spinFactor (N+2))
+    change Integrable (fun x => (coulombPotential R (equalCharges (N+2) M) x*(φ x)^2)*spinFactor (N+2)) volume at h
+    simp_rw [← hpoint] at h
+    exact h
+  have hVE : (∫ x, coulombIntegrand R (equalCharges (N+2) M) ψ.1 x) =
+      pairedPointScalar N K M (1/2) u R * spinFactor (N+2) := by
+    simp_rw [hpoint]
+    rw [integral_mul_const]
+    rw [show (∫ x, coulombPotential R (equalCharges (N+2) M) x*(φ x)^2) = _ from hV.2]
+  refine ⟨R,ψ.1,hR,testWaveFunction_memLp ψ,hψa,hkin.1,hVI,?_⟩
+  rw [hVE]
+  have hS := spinFactor_pos (N+2)
+  have hle := hkin.2
+  have hle' : (∑ i : Fin (N+2), (magneticKineticEnergy 0 i ψ.1).toReal) ≤
+      spinFactor (N+2)*T := by
+    change (∑ i : Fin (N+2), (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤ _
+    dsimp [T]
+    linarith only [hle]
+  have hEn : T+α*pairedPointScalar N K M (1/2) u R < 0 := hER
+  have hmul := mul_neg_of_pos_of_neg hS hEn
+  nlinarith only [hle',hmul]
+
+end PC000597
+
+/-- Refutation of the proposition copied verbatim from the official
+    affirmative PC-597 challenge. -/
+theorem pc597_refutation : ¬ StabilityClaim :=
+  PC000597.refute_of_uniform_discrete_collapse PC000597.uniform_discrete_collapse
+
+#print axioms PC000597.uniform_discrete_collapse
+#print axioms pc597_refutation

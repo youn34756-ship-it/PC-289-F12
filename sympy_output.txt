@@ -1,9 +1,0 @@
-F12 exact algebraic checks: PASS
-Four-state affine identity: PASS
-Binary-measurement outcomes on the four selected preparations: PASS
-CNOT unitarity, involution, and Pauli conjugation: PASS
-Bell-state output: PASS
-Continuous unitary path endpoint and unitarity: PASS
-Real dimensions (K, A, B, AB): 5 20 4 80
-Herm(4) Pauli-product basis rank: 16
-Scope: symbolic checks only; analytic cone and embedding proofs are in the paper.
