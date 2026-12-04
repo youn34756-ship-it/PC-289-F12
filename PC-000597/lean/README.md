@@ -1,13 +1,17 @@
-# PC-597 negative formalization — stage 1
+# PC-597 negative formalization — verified
 
-Source draft, 2026-12-04. This is not a successful Lean verification.
-The project pins the Lean and mathlib revisions recorded in the official problem package. The official definitions are retained, and the affirmative statement is represented as a proposition, not as a theorem with a placeholder proof. No changes are made to the official energy definition.
+Verified on 2026-12-04 at commit `1c830cc7bb173aecaaee298b634547a5bc6825a5`.
 
-The stage-1 source provides the finite nuclear count construction, admissibility of zero magnetic potential, reduction of the exact stability proposition to a finite-system negative energy witness, scalar trial identity and sign of the pairing coefficient.
+The Lean and Mathlib revisions are pinned to those of the supplied problem package. Official definitions and the affirmative proposition are retained in OfficialDefinitions.lean. CounterexampleCore.lean proves the finite-system construction and its unconditional consequence:
 
-The essential analytic construction (trial orbitals, fixed-number correlated states, spin lift, Coulomb estimates, kinetic integral and nuclear-position averaging) remains to be formalized. In particular, UniformDiscreteCollapse is a named proposition, not a theorem or an axiom; refute_of_uniform_discrete_collapse is a conditional implication, not a proof of the unconditional negation.
+```lean
+theorem pc597_refutation : ¬ StabilityClaim :=
+  PC000597.refute_of_uniform_discrete_collapse PC000597.uniform_discrete_collapse
+```
 
-To reproduce with the pinned toolchain:
+Both final theorems depend only on propext, Classical.choice and Quot.sound. The [successful CI run](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47337993655) built the entire project, ran the independent Lean execution and audited 502 declarations. The geometric construction uses two separated bumps and the kinetic estimate uses a coarse linear bound; these suffice for the exact official negative conclusion. The spin lift retains a positive normalization factor, which is permitted by the homogeneous official statement.
+
+To reproduce with the pinned toolchain, check out the verified commit and run:
 
 ```sh
 cd PC-000597/lean
@@ -17,4 +21,4 @@ lake build
 lake env lean CounterexampleCore.lean
 ```
 
-Record the actual compiler exit status and printed axiom dependencies. Until then, all source files are unverified drafts. The official checker tests the positive proposition, so a negative target needs an appropriate separate review or checker.
+See [verification record](../LEAN_STATUS.md). The original official checker tests the positive proposition; no official comparator verdict or L3/L4 level is claimed.
