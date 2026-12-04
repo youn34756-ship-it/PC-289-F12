@@ -1069,3 +1069,97 @@ end PC000597
 #print axioms PC000597.pairKernel_product_integral
 #print axioms PC000597.orbitalTensor_twobody
 #print axioms PC000597.orbitalTensor_twobody_selection
+
+namespace PC000597
+
+/-- Finite tensor combinations vanish whenever even one particle lies
+    outside the common compact orbital support. -/
+theorem linearTensor_zero_outside {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (x : Configuration N) (hx : x ∉ Set.univ.pi (fun _ : Fin N => K)) :
+    linearTensor u c x = 0 := by
+  classical
+  have he : ∃ i : Fin N, x i ∉ K := by
+    by_contra! h
+    apply hx
+    exact fun i _ => h i
+  obtain ⟨i,hi⟩ := he
+  unfold linearTensor
+  apply Finset.sum_eq_zero
+  intro a _
+  have hz : orbitalTensor u a x = 0 := by
+    unfold orbitalTensor
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (hu (a i) (x i) hi)
+  rw [hz,mul_zero]
+
+theorem linearTensor_hasCompactSupport {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0) :
+    HasCompactSupport (linearTensor u c) := by
+  apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+  intro x hx
+  exact linearTensor_zero_outside u c K hu x hx
+
+theorem linearTensor_contDiff {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (linearTensor u c) := by
+  have h : ∀ a : Fin N → ι, ContDiff ℝ ∞ (orbitalTensor u a) :=
+    fun a => orbitalTensor_contDiff u a hu
+  unfold linearTensor
+  fun_prop
+
+/-- Smoothness of the spin lift as a map into the finite spin-function space. -/
+theorem spinLift_contDiff {N : ℕ} (φ : Configuration N → ℂ)
+    (hφ : ContDiff ℝ ∞ φ) : ContDiff ℝ ∞ (spinLift φ) := by
+  apply contDiff_pi.2
+  intro s
+  change ContDiff ℝ ∞ (fun x => φ x * spinSign s)
+  fun_prop
+
+/-- The actual antisymmetric tensor state belongs to the official compact
+    smooth core, and hence to the required L² space. -/
+def linearTensor_testWaveFunction {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (hs : ∀ j, ContDiff ℝ ∞ (u j)) : TestWaveFunction N N := by
+  refine ⟨spinLift (fun x => (linearTensor u c x : ℂ)), ?_, ?_⟩
+  · apply spinLift_contDiff
+    have hh := linearTensor_contDiff u c hs
+    exact Complex.ofRealCLM.contDiff.comp hh
+  · apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+    intro x hx
+    have hz := linearTensor_zero_outside u c K hu x hx
+    funext s
+    simp [spinLift,hz]
+
+theorem testWaveFunction_memLp {N q : ℕ} (ψ : TestWaveFunction N q) :
+    MemLp ψ.1 2 volume :=
+  ψ.2.1.continuous.memLp_of_hasCompactSupport ψ.2.2
+
+theorem linearTensor_testWaveFunction_antisymmetric
+    {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin N → ι) → ℝ)
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j x, x ∉ K → u j x = 0)
+    (hs : ∀ j, ContDiff ℝ ∞ (u j))
+    (hc : ∀ (a : Fin N → ι) (σ : Equiv.Perm (Fin N)), c (a ∘ σ) = c a) :
+    antisymmetric (linearTensor_testWaveFunction u c K hK hu hs).1 := by
+  change antisymmetric (spinLift (fun x => (linearTensor u c x : ℂ)))
+  apply spinLift_antisymmetric
+  intro σ x
+  rw [linearTensor_symmetric u c hc]
+
+end PC000597
+
+#print axioms PC000597.linearTensor_zero_outside
+#print axioms PC000597.linearTensor_hasCompactSupport
+#print axioms PC000597.linearTensor_contDiff
+#print axioms PC000597.spinLift_contDiff
+#print axioms PC000597.linearTensor_testWaveFunction
+#print axioms PC000597.testWaveFunction_memLp
+#print axioms PC000597.linearTensor_testWaveFunction_antisymmetric
