@@ -1338,3 +1338,143 @@ end PC000597
 #print axioms PC000597.pair_headMultiplicity_eq
 #print axioms PC000597.pairReducedCoefficient_occupation_selection
 #print axioms PC000597.pairReducedCoefficient_occupation_match
+
+namespace PC000597
+
+/-- Actual two-orbital kernel integral (four orbital indices). -/
+def twoBodyOrbitalMatrix {ι : Type*} (u : ι → Position → ℝ)
+    (W : Position × Position → ℝ) (r s t w : ι) : ℝ :=
+  ∫ z : Position × Position,
+    W z * (u r z.1 * u t z.1) * (u s z.2 * u w z.2) ∂(volume.prod volume)
+
+/-- Splitting the first two entries of a finite orbital assignment is an
+    exact finite sum identity. -/
+theorem sum_two_heads {N : ℕ} {ι : Type*} [Fintype ι]
+    (F : (Fin (N+2) → ι) → ℝ) :
+    (∑ a, F a) = ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι,
+      F (Fin.cons r (Fin.cons s a)) := by
+  classical
+  calc
+    _ = ∑ p : ι × (Fin (N+1) → ι), F (Fin.cons p.1 p.2) :=
+      (Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+2) => ι)) F).symm
+    _ = ∑ r : ι, ∑ b : Fin (N+1) → ι, F (Fin.cons r b) :=
+      Fintype.sum_prod_type _
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      calc
+        _ = ∑ p : ι × (Fin N → ι), F (Fin.cons r (Fin.cons p.1 p.2)) :=
+          (Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι))
+            (fun b => F (Fin.cons r b))).symm
+        _ = _ := Fintype.sum_prod_type _
+
+/-- The actual two-body matrix element between assignments with their first
+    two entries exposed. Orthogonality collapses all spectator coordinates. -/
+theorem orbitalTensor_twobody_heads {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (r s t w : ι) (a b : Fin N → ι) :
+    (∫ x : Configuration (N+2), W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+      orbitalTensor u (Fin.cons r (Fin.cons s a)) x *
+      orbitalTensor u (Fin.cons t (Fin.cons w b)) x) =
+    if a = b then twoBodyOrbitalMatrix u W r s t w else 0 := by
+  classical
+  rw [orbitalTensor_twobody]
+  simp only [Fin.cons_zero, Fin.cons_succ, ho]
+  change twoBodyOrbitalMatrix u W r s t w *
+    (∏ i : Fin N, if a i = b i then (1 : ℝ) else 0) = _
+  by_cases h : a = b
+  · subst b
+    simp
+  · have hne : ∃ i, a i ≠ b i := by
+      by_contra! hh
+      exact h (funext hh)
+    obtain ⟨i,hi⟩ := hne
+    have hz : (∏ i : Fin N, if a i = b i then (1 : ℝ) else 0) = 0 :=
+      Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)
+    rw [hz,mul_zero,if_neg h]
+
+/-- Actual configuration-space two-body expectation of arbitrary finite
+    coefficient states. The integrability condition is explicit and will
+    be discharged for smooth compact orbitals and the Coulomb kernel. -/
+theorem linearTensor_twobody_expansion {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) =
+    ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι, ∑ t : ι, ∑ w : ι,
+      c (Fin.cons r (Fin.cons s a)) * d (Fin.cons t (Fin.cons w a)) *
+        twoBodyOrbitalMatrix u W r s t w := by
+  classical
+  let K (x : Configuration (N+2)) := W (x 0, x (Fin.succ (0 : Fin (N+1))))
+  let f (a b : Fin (N+2) → ι) (x : Configuration (N+2)) : ℝ :=
+    (c a * d b) * (K x * orbitalTensor u a x * orbitalTensor u b x)
+  have hf (a b : Fin (N+2) → ι) : Integrable (f a b) volume :=
+    (hi a b).const_mul _
+  have he (x : Configuration (N+2)) :
+      K x * linearTensor u c x * linearTensor u d x =
+        ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [mul_assoc, Finset.sum_mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  change (∫ x : Configuration (N+2), K x * linearTensor u c x *
+    linearTensor u d x) = _
+  calc
+    _ = ∫ x, ∑ a, ∑ b, f a b x := by simp_rw [he]
+    _ = ∑ a, ∫ x, ∑ b, f a b x := by
+      apply integral_finsetSum
+      intro a _
+      exact integrable_finsetSum _ fun b _ => hf a b
+    _ = ∑ a, ∑ b, ∫ x, f a b x := by
+      apply Finset.sum_congr rfl
+      intro a _
+      exact integral_finsetSum _ fun b _ => hf a b
+    _ = ∑ r : ι, ∑ s : ι, ∑ a : Fin N → ι, ∑ t : ι, ∑ w : ι,
+        ∑ b : Fin N → ι,
+          ∫ x, f (Fin.cons r (Fin.cons s a)) (Fin.cons t (Fin.cons w b)) x := by
+      rw [sum_two_heads]
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro s _
+      apply Finset.sum_congr rfl
+      intro a _
+      exact sum_two_heads _
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro r _
+      apply Finset.sum_congr rfl
+      intro s _
+      apply Finset.sum_congr rfl
+      intro a _
+      apply Finset.sum_congr rfl
+      intro t _
+      apply Finset.sum_congr rfl
+      intro w _
+      rw [Finset.sum_eq_single a]
+      · dsimp [f,K]
+        rw [integral_const_mul, orbitalTensor_twobody_heads u W ho, if_pos rfl]
+      · intro b _ hb
+        dsimp [f,K]
+        rw [integral_const_mul, orbitalTensor_twobody_heads u W ho,
+          if_neg (Ne.symm hb), mul_zero]
+      · simp
+
+end PC000597
+
+#print axioms PC000597.sum_two_heads
+#print axioms PC000597.orbitalTensor_twobody_heads
+#print axioms PC000597.linearTensor_twobody_expansion
