@@ -2003,3 +2003,186 @@ end PC000597
 #print axioms PC000597.pairedAmplitude_product
 #print axioms PC000597.pairedAmplitude_adjacent_sum
 #print axioms PC000597.pairedOccupation_mean
+
+namespace PC000597
+
+def sectorCoeff {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (b : Fin N → ι) : ℝ :=
+  occupationWeight n b / Real.sqrt (occupationMultiplicity (N := N) n)
+
+def pairValid {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : Prop :=
+  0 < n r ∧ 0 < removeOccupation n r s
+
+instance {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    Decidable (pairValid n r s) := by unfold pairValid; infer_instance
+
+def pairCount {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : ℝ :=
+  (n r : ℝ) * (removeOccupation n r s : ℝ)
+
+def pairRemainder {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) : ι → ℕ :=
+  removeOccupation (removeOccupation n r) s
+
+/-- An exact normalized pair matrix coefficient including forbidden transitions. -/
+def sectorPair {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι) : ℝ :=
+  (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+    pairReducedCoefficient (N := N) (sectorCoeff n) (sectorCoeff m) r s t w
+
+theorem sectorCoeff_pair_head {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) (b : Fin N → ι) :
+    sectorCoeff n (Fin.cons r (Fin.cons s b)) =
+      if pairValid n r s then
+        occupationWeight (pairRemainder n r s) b /
+          Real.sqrt (occupationMultiplicity (N := N+2) n)
+      else 0 := by
+  unfold sectorCoeff pairValid pairRemainder
+  rw [occupationWeight_cons, occupationWeight_cons]
+  by_cases hr : 0 < n r <;>
+    by_cases hs : 0 < removeOccupation n r s <;> simp [hr,hs]
+
+theorem sectorPair_formula {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s t w =
+      if pairValid n r s ∧ pairValid m t w ∧
+          pairRemainder n r s = pairRemainder m t w then
+        Real.sqrt (pairCount n r s) * Real.sqrt (pairCount m t w)
+      else 0 := by
+  classical
+  by_cases h₁ : pairValid n r s
+  · by_cases h₂ : pairValid m t w
+    · by_cases h₃ : pairRemainder n r s = pairRemainder m t w
+      · rw [if_pos ⟨h₁,h₂,h₃⟩]
+        exact occupation_pair_normalized_transition n m r s t w hn hm
+          h₁.1 h₁.2 h₂.1 h₂.2 h₃
+      · rw [if_neg (fun h => h₃ h.2.2)]
+        unfold sectorPair pairReducedCoefficient
+        apply mul_eq_zero_of_right
+        apply Finset.sum_eq_zero
+        intro b _
+        rw [sectorCoeff_pair_head, sectorCoeff_pair_head, if_pos h₁, if_pos h₂]
+        by_cases h : (fun j => occupationCount b j) = pairRemainder n r s
+        · have he : (fun j => occupationCount b j) ≠ pairRemainder m t w :=
+            fun hh => h₃ (h.symm.trans hh)
+          have hz : occupationWeight (pairRemainder m t w) b = 0 := if_neg he
+          rw [hz,zero_div,mul_zero]
+        · have hz : occupationWeight (pairRemainder n r s) b = 0 := if_neg h
+          rw [hz,zero_div,zero_mul]
+    · rw [if_neg (fun h => h₂ h.2.1)]
+      unfold sectorPair pairReducedCoefficient
+      apply mul_eq_zero_of_right
+      apply Finset.sum_eq_zero
+      intro b _
+      rw [sectorCoeff_pair_head, if_neg h₂, mul_zero]
+  · rw [if_neg (fun h => h₁ h.1)]
+    unfold sectorPair pairReducedCoefficient
+    apply mul_eq_zero_of_right
+    apply Finset.sum_eq_zero
+    intro b _
+    rw [sectorCoeff_pair_head, if_neg h₁, zero_mul]
+
+/-- The paired state is one finite coefficient vector in the actual product basis. -/
+def pairedCoeff (N K : ℕ) (a : ℝ) (b : Fin N → Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    pairedAmplitude a S * sectorCoeff (pairedOccupation N K S) b
+
+theorem pairedSpatialState_eq_linearTensor (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ) (x : Configuration N) :
+    pairedSpatialState N K u a x = linearTensor u (pairedCoeff N K a) x := by
+  classical
+  unfold pairedSpatialState occupationVector linearTensor pairedCoeff sectorCoeff
+  simp_rw [Finset.mul_sum, Finset.sum_mul]
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro b _
+  ring
+
+theorem pairedCoeff_comp (N K : ℕ) (a : ℝ) (b : Fin N → Option (Fin K))
+    (σ : Equiv.Perm (Fin N)) :
+    pairedCoeff N K a (b ∘ σ) = pairedCoeff N K a b := by
+  unfold pairedCoeff sectorCoeff
+  simp_rw [occupationWeight_comp]
+
+/-- Contract all spectator assignments to the reduced pair coefficient. -/
+theorem linearTensor_twobody_reduced {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      W (x 0, x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) =
+    ∑ r : ι, ∑ s : ι, ∑ t : ι, ∑ w : ι,
+      pairReducedCoefficient (N := N) c d r s t w *
+        twoBodyOrbitalMatrix u W r s t w := by
+  rw [linearTensor_twobody_expansion u W c d hi ho]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro t _
+  rw [Finset.sum_comm]
+  apply Finset.sum_congr rfl
+  intro w _
+  unfold pairReducedCoefficient
+  rw [Finset.sum_mul]
+
+/-- Full reduced pair coefficient of the paired state, in terms of normalized
+    occupation-sector transitions. -/
+theorem pairedCoeff_pair_expansion (N K : ℕ) (a : ℝ)
+    (r s t w : Option (Fin K)) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s t w =
+      ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+        ∑ T ∈ (Finset.univ : Finset (Fin K)).powerset,
+          (pairedAmplitude a S * pairedAmplitude a T) *
+            sectorPair (N := N) (pairedOccupation (N+2) K S)
+              (pairedOccupation (N+2) K T) r s t w := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let D : ℝ := ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)
+  let c := pairedAmplitude (K := K) a
+  let f (S : Finset (Fin K)) (b : Fin N → Option (Fin K)) :=
+    sectorCoeff (pairedOccupation (N+2) K S) (Fin.cons r (Fin.cons s b))
+  let g (T : Finset (Fin K)) (b : Fin N → Option (Fin K)) :=
+    sectorCoeff (pairedOccupation (N+2) K T) (Fin.cons t (Fin.cons w b))
+  change D * (∑ b : Fin N → Option (Fin K),
+      (∑ S ∈ P, c S * f S b) * (∑ T ∈ P, c T * g T b)) = _
+  simp_rw [Finset.sum_mul_sum]
+  rw [Finset.sum_comm]
+  apply Eq.trans (b := D * (∑ S ∈ P, ∑ T ∈ P,
+      ∑ b : Fin N → Option (Fin K), (c S * f S b) * (c T * g T b)))
+  · congr 1
+    apply Finset.sum_congr rfl
+    intro S _
+    rw [Finset.sum_comm]
+  · simp only [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    apply Finset.sum_congr rfl
+    intro T _
+    change (∑ b : Fin N → Option (Fin K), D * (c S * f S b * (c T * g T b))) =
+      c S * c T * (D * ∑ b : Fin N → Option (Fin K), f S b * g T b)
+    rw [Finset.mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    ring
+
+end PC000597
+
+#print axioms PC000597.sectorCoeff_pair_head
+#print axioms PC000597.sectorPair_formula
+#print axioms PC000597.pairedSpatialState_eq_linearTensor
+#print axioms PC000597.pairedCoeff_comp
+#print axioms PC000597.linearTensor_twobody_reduced
+#print axioms PC000597.pairedCoeff_pair_expansion
