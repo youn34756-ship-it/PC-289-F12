@@ -2388,7 +2388,7 @@ namespace PC000597
     tends to one. All arithmetic here uses the actual natural occupations. -/
 theorem occupation_ratio_tendsto_one (m : ℕ) :
     Tendsto (fun n : ℕ => ((n-m : ℕ) : ℝ) / (n : ℝ)) atTop (𝓝 1) := by
-  have h := tendsto_const_nhds.sub (tendsto_const_div_atTop_nhds_zero_nat (m : ℝ))
+  have h := (tendsto_const_nhds (x := (1 : ℝ))).sub (tendsto_const_div_atTop_nhds_zero_nat (m : ℝ))
   have h' : Tendsto (fun n : ℕ => 1-(m : ℝ)/(n : ℝ)) atTop (𝓝 1) := by
     simpa using h
   apply h'.congr'
@@ -2567,8 +2567,8 @@ theorem sectorPair_exchange {N : ℕ} {ι : Type*}
     sectorPair (N := N) n m r s s r = sectorPair (N := N) n m r s r s := by
   rw [sectorPair_formula n m r s s r hn hm,
     sectorPair_formula n m r s r s hn hm,
-    pairRemainder_swap m s r,pairCount_swap m s r,
-    pairValid_swap m s r]
+    pairRemainder_swap m s r,pairCount_swap m s r]
+  simp only [pairValid_swap m s r]
 
 def pairedDiagonalSum (N K : ℕ) (a : ℝ) (r s : Option (Fin K)) : ℝ :=
   ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
@@ -2635,8 +2635,9 @@ theorem pairedDiagonalSum_condensate_excited_tendsto (K : ℕ) (a : ℝ) (j : Fi
   rw [Finset.sum_div]
   apply Finset.sum_congr rfl
   intro S _
-  simp only [p,pairCount,removeOccupation,pairedOccupation,Option.none_ne_some,
-    if_false,Nat.sub_zero]
+  simp only [p,pairCount,removeOccupation,pairedOccupation]
+  have hne : (none : Option (Fin K)) ≠ some j := by simp
+  rw [if_neg hne, Nat.sub_zero]
   ring
 
 end PC000597
