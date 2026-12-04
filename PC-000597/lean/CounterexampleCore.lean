@@ -3915,3 +3915,179 @@ end PC000597
 
 #print axioms PC000597.pairedBackgroundScalar_decomposition
 #print axioms PC000597.pairedBackgroundScalar_tendsto
+
+namespace PC000597
+
+/-- Explicit extraction of the first two particle coordinates and all
+    remaining spectator coordinates. It preserves the actual product volume. -/
+theorem configurationSplitPair_measurePreserving (n : ℕ) :
+    MeasurePreserving
+      (fun x : Configuration (n+2) =>
+        ((x 0,x (Fin.succ (0 : Fin (n+1)))),
+          fun i : Fin n => x i.succ.succ)) volume volume := by
+  let e₁ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+2) => Position) 0
+  let e₂ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+1) => Position) 0
+  let e₃ := MeasurableEquiv.prodCongr (MeasurableEquiv.refl Position) e₂
+  let e₄ : (Position × Position) × Configuration n ≃ᵐ
+      Position × (Position × Configuration n) := MeasurableEquiv.prodAssoc
+  have h₁ : MeasurePreserving e₁ := volume_preserving_piFinSuccAbove _ _
+  have h₂ : MeasurePreserving e₂ := volume_preserving_piFinSuccAbove _ _
+  have h₃ : MeasurePreserving e₃ :=
+    MeasurePreserving.prod (MeasurePreserving.id volume) h₂
+  have h₄ : MeasurePreserving e₄ :=
+    measurePreserving_prodAssoc volume volume volume
+  have hp := (h₁.trans h₃).trans h₄.symm
+  convert hp using 1
+  funext x
+  change ((x 0,x (Fin.succ (0 : Fin (n+1)))), fun i : Fin n => x i.succ.succ) =
+    e₄.symm (e₃ (e₁ x))
+  rfl
+
+/-- A locally integrable pair kernel remains locally integrable on the
+    complete finite configuration space. -/
+theorem pairKernel_configuration_locallyIntegrable (n : ℕ)
+    (W : Position × Position → ℝ)
+    (hW : LocallyIntegrable W (volume.prod volume)) :
+    LocallyIntegrable (fun x : Configuration (n+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (n+1))))) volume := by
+  let f (x : Configuration (n+2)) : (Position × Position) × Configuration n :=
+    ((x 0,x (Fin.succ (0 : Fin (n+1)))), fun i : Fin n => x i.succ.succ)
+  have hf : Continuous f := by dsimp [f]; fun_prop
+  have hW' : LocallyIntegrable (fun z : (Position × Position) × Configuration n => W z.1)
+      volume := localIntegrable_prod_fst hW
+  exact localIntegrable_measurePreserving_comp (f := f)
+    (g := fun z : (Position × Position) × Configuration n => W z.1)
+    hf (configurationSplitPair_measurePreserving n) hW'
+
+theorem orbitalTensor_hasCompactSupport {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι) (K : Set Position) (hK : IsCompact K)
+    (hz : ∀ j x, x ∉ K → u j x = 0) :
+    HasCompactSupport (orbitalTensor u a) := by
+  apply HasCompactSupport.intro (isCompact_univ_pi fun _ : Fin N => hK)
+  intro x hx
+  have h : ∃ i : Fin N, x i ∉ K := by
+    by_contra! hh
+    apply hx
+    exact fun i _ => hh i
+  obtain ⟨i,hi⟩ := h
+  unfold orbitalTensor
+  exact Finset.prod_eq_zero (Finset.mem_univ i) (hz (a i) (x i) hi)
+
+theorem orbitalTensor_continuous {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι) (hu : ∀ j, Continuous (u j)) :
+    Continuous (orbitalTensor u a) := by
+  unfold orbitalTensor
+  fun_prop
+
+/-- Discharge the integrability hypothesis of the reduced two-body theorem
+    for any locally integrable pair kernel, in particular the exact Coulomb
+    kernel, using compact support of the actual product orbitals. -/
+theorem orbitalTensor_twobody_integrable (n : ℕ) {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ) (hW : LocallyIntegrable W (volume.prod volume))
+    (K : Set Position) (hK : IsCompact K)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ K → u j x = 0) :
+    Integrable (fun x : Configuration (n+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (n+1)))) *
+        orbitalTensor u a x * orbitalTensor u b x) volume := by
+  have hf : Continuous (fun x => orbitalTensor u a x * orbitalTensor u b x) :=
+    (orbitalTensor_continuous u a hu).mul (orbitalTensor_continuous u b hu)
+  have hc : HasCompactSupport (fun x => orbitalTensor u a x * orbitalTensor u b x) :=
+    (orbitalTensor_hasCompactSupport u a K hK hz).mul_right
+  have h := (pairKernel_configuration_locallyIntegrable n W hW)
+    .integrable_smul_right_of_hasCompactSupport hf hc
+  simpa only [smul_eq_mul,mul_assoc] using h
+
+theorem linearTensor_twobody_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (W : Position × Position → ℝ)
+    (c d : (Fin (N+2) → ι) → ℝ)
+    (hi : ∀ a b : Fin (N+2) → ι, Integrable
+      (fun x : Configuration (N+2) =>
+        W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u a x * orbitalTensor u b x) volume) :
+    Integrable (fun x : Configuration (N+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x) volume := by
+  classical
+  let f (a b : Fin (N+2) → ι) (x : Configuration (N+2)) : ℝ :=
+    (c a*d b)*(W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x)
+  have he (x : Configuration (N+2)) :
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+        linearTensor u c x * linearTensor u d x =
+        ∑ a, ∑ b, f a b x := by
+    unfold linearTensor
+    rw [mul_assoc,Finset.sum_mul_sum,Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [f]
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro a _
+  apply integrable_finsetSum
+  intro b _
+  exact (hi a b).const_mul _
+
+/-- The complete actual two-electron repulsion of the paired spatial state
+    equals half the reduced matrix sum, with the true Coulomb singularity
+    admitted through the previous integrability theorem. -/
+theorem pairedSpatialState_twobody_energy (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ)
+    (W : Position × Position → ℝ)
+    (hW : LocallyIntegrable W (volume.prod volume))
+    (L : Set Position) (hL : IsCompact L)
+    (hu : ∀ j, Continuous (u j)) (hz : ∀ j x, x ∉ L → u j x = 0)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), ∑ j : Fin (N+2),
+        if i < j then W (x i,x j) else 0) *
+          (pairedSpatialState (N+2) K u a x)^2) =
+      pairedTwoBodyScaledSum N K a u W / 2 := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have hi (b d : Fin (N+2) → Option (Fin K)) :
+      Integrable (fun x : Configuration (N+2) =>
+        W (x 0,x (Fin.succ (0 : Fin (N+1)))) *
+          orbitalTensor u b x * orbitalTensor u d x) volume :=
+    orbitalTensor_twobody_integrable N u b d W hW L hL hu hz
+  have hf : Integrable (fun x : Configuration (N+2) =>
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) volume := by
+    have h := linearTensor_twobody_integrable u W c c hi
+    simpa only [φ,c,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using h
+  rw [symmetric_twobody_energy φ W (pairedSpatialState_symmetric (N+2) K u a) hf]
+  have hfirst : (∫ x : Configuration (N+2),
+      W (x 0,x (Fin.succ (0 : Fin (N+1)))) * (φ x)^2) =
+      ∑ r : Option (Fin K), ∑ s : Option (Fin K), ∑ t : Option (Fin K), ∑ w : Option (Fin K),
+        pairReducedCoefficient (N := N) c c r s t w *
+          twoBodyOrbitalMatrix u W r s t w := by
+    simpa only [φ,c,pairedSpatialState_eq_linearTensor,pow_two,mul_assoc] using
+      linearTensor_twobody_reduced u W c c hi ho
+  rw [hfirst]
+  unfold pairedTwoBodyScaledSum pairedWeightedMatrix pairedPairScaled
+  simp_rw [Finset.sum_mul,Finset.mul_sum,Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro s _
+  apply Finset.sum_congr rfl
+  intro t _
+  apply Finset.sum_congr rfl
+  intro w _
+  dsimp [c]
+  ring
+
+end PC000597
+
+#print axioms PC000597.configurationSplitPair_measurePreserving
+#print axioms PC000597.pairKernel_configuration_locallyIntegrable
+#print axioms PC000597.orbitalTensor_hasCompactSupport
+#print axioms PC000597.orbitalTensor_continuous
+#print axioms PC000597.orbitalTensor_twobody_integrable
+#print axioms PC000597.linearTensor_twobody_integrable
+#print axioms PC000597.pairedSpatialState_twobody_energy
