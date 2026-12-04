@@ -4878,7 +4878,7 @@ theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → �
   have hh' : HasCompactSupport (fun x => (fderiv ℝ φ x d)^2) := by
     apply HasCompactSupport.intro hc'
     intro x hx
-    have hz : (fun y => fderiv ℝ φ y d) x = 0 := image_eq_zero_of_notMem_tsupport hx
+    have hz := image_eq_zero_of_notMem_tsupport (f := fun y : Configuration N => fderiv ℝ φ y d) hx
     change fderiv ℝ φ x d = 0 at hz
     simp [hz]
   exact hh.integrable_of_hasCompactSupport hh'
@@ -5726,17 +5726,17 @@ theorem nuclearLaw_integrable_one (M : ℕ) (ν : Measure Position)
     [IsProbabilityMeasure ν] (a : Fin M) (f : Position → ℝ)
     (hf : Integrable f ν) :
     Integrable (fun R : Fin M → Position => f (R a)) (nuclearLaw M ν) := by
-  exact (show MeasurePreserving (fun R : Fin M → Position => R a)
-    (nuclearLaw M ν) ν from ⟨measurable_pi_apply a,nuclearLaw_marginal M ν a⟩)
-      .integrable_comp_of_integrable hf
+  have hp : MeasurePreserving (fun R : Fin M → Position => R a)
+      (nuclearLaw M ν) ν := ⟨measurable_pi_apply a,nuclearLaw_marginal M ν a⟩
+  exact hp.integrable_comp_of_integrable hf
 
 theorem nuclearLaw_integrable_pair (M : ℕ) (ν : Measure Position)
     [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b)
     (f : Position × Position → ℝ) (hf : Integrable f (ν.prod ν)) :
     Integrable (fun R : Fin M → Position => f (R a,R b)) (nuclearLaw M ν) := by
-  exact (show MeasurePreserving (fun R : Fin M → Position => (R a,R b))
-    (nuclearLaw M ν) (ν.prod ν) from ⟨by fun_prop,nuclearLaw_pair_marginal M ν a b hab⟩)
-      .integrable_comp_of_integrable hf
+  have hp : MeasurePreserving (fun R : Fin M → Position => (R a,R b))
+      (nuclearLaw M ν) (ν.prod ν) := ⟨by fun_prop,nuclearLaw_pair_marginal M ν a b hab⟩
+  exact hp.integrable_comp_of_integrable hf
 
 theorem nuclearLaw_pair_sum (M : ℕ) (ν : Measure Position)
     [IsProbabilityMeasure ν] (f : Position × Position → ℝ)
@@ -5845,12 +5845,14 @@ theorem pairedPointScalar_average (N K M : ℕ) (a : ℝ)
   have hbi := hBi.const_mul (z^2)
   have hM' : 0 < (M : ℝ) := by exact_mod_cast hM
   constructor
-  · simpa only [he] using (hconst.sub hzi).add hbi
+  · have h := (hconst.sub hzi).add hbi
+    change Integrable (fun R => E-z*A R+z^2*B R) μ at h
+    exact h
   · simp_rw [he]
     change (∫ R, ((fun _ : Fin M → Position => E) -
       (fun R => z*A R) + (fun R => z^2*B R)) R ∂μ) = _
     rw [integral_add' (hconst.sub hzi) hbi,integral_sub' hconst hzi]
-    simp only [integral_const,measure_univ,ENNReal.toReal_one,one_smul]
+    simp only [integral_const,measureReal_def,measure_univ,ENNReal.toReal_one,one_smul]
     rw [integral_const_mul,hAe,integral_const_mul,hBe]
     change E-z*((M : ℝ)*∑ r, m r*D r)+
       z^2*((M : ℝ)*((M : ℝ)-1)/2*D none) =
@@ -6090,7 +6092,7 @@ theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
     change (∫ _ : Fin M → Position, T ∂μ)+
       α*(∫ R, pairedPointScalar N K M (1/2) u R ∂μ) = _
     rw [integral_const]
-    simp only [measure_univ,ENNReal.toReal_one,one_smul]
+    simp only [measureReal_def,measure_univ,ENNReal.toReal_one,one_smul]
     rw [havg0.2,pairedBackgroundEnergy_eq_scalar N K (1/2) u hN L hL hu hz hi ho]
     dsimp [D]
     ring
