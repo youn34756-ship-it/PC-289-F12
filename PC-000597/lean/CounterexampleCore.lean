@@ -4283,3 +4283,144 @@ end PC000597
 #print axioms PC000597.headState_eq_linearTensor
 #print axioms PC000597.headState_overlap
 #print axioms PC000597.pairedHeadState_overlap
+
+namespace PC000597
+
+/-- Multiplication by a function of the first coordinate is represented
+    exactly by the corresponding replacement of the head orbital. -/
+theorem headState_mul_potential {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (V : Position → ℝ) (x : Configuration (N+1)) :
+    headState u (fun r y => V y * u r y) c x =
+      V (x 0) * linearTensor u c x := by
+  rw [← headState_eq_linearTensor u c x]
+  unfold headState
+  simp only [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro r _
+  apply Finset.sum_congr rfl
+  intro b _
+  unfold headTensor
+  ring
+
+theorem headState_product_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u v w : ι → Position → ℝ) (c d : (Fin (N+1) → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => v j y * w k y) volume) :
+    Integrable (fun x => headState u v c x * headState u w d x) volume := by
+  classical
+  let f (p q : ι × (Fin N → ι)) (x : Configuration (N+1)) : ℝ :=
+    (c (Fin.cons p.1 p.2) * d (Fin.cons q.1 q.2)) *
+      (headTensor u v p.1 p.2 x * headTensor u w q.1 q.2 x)
+  have he (x : Configuration (N+1)) :
+      headState u v c x * headState u w d x =
+        ∑ p : ι × (Fin N → ι), ∑ q : ι × (Fin N → ι), f p q x := by
+    have h₁ : headState u v c x =
+        ∑ p : ι × (Fin N → ι), c (Fin.cons p.1 p.2) *
+          headTensor u v p.1 p.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    have h₂ : headState u w d x =
+        ∑ q : ι × (Fin N → ι), d (Fin.cons q.1 q.2) *
+          headTensor u w q.1 q.2 x := by
+      unfold headState
+      rw [Fintype.sum_prod_type]
+    rw [h₁,h₂,Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro p _
+    apply Finset.sum_congr rfl
+    intro q _
+    dsimp [f]
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro p _
+  apply integrable_finsetSum
+  intro q _
+  exact (headTensor_product_integrable u v w p.1 q.1 p.2 q.2 hi
+    (hv p.1 q.1)).const_mul _
+
+/-- Symmetry of the actual configuration-space state converts a single
+    coordinate potential integral into the sum over every electron. -/
+theorem symmetric_onebody_energy {N : ℕ} (φ : Configuration (N+1) → ℝ)
+    (V : Position → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin (N+1))) x, φ (x ∘ σ) = φ x)
+    (hi : Integrable (fun x => V (x 0) * (φ x)^2) volume) :
+    (∫ x : Configuration (N+1), (∑ i : Fin (N+1), V (x i)) * (φ x)^2) =
+      ((N+1 : ℕ) : ℝ) * ∫ x : Configuration (N+1), V (x 0) * (φ x)^2 := by
+  have hInt (i : Fin (N+1)) :
+      Integrable (fun x => V (x i) * (φ x)^2) volume := by
+    have h := configuration_integrable_perm (Equiv.swap 0 i)
+      (fun x => V (x 0) * (φ x)^2) hi
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hφ] using h
+  have hEq (i : Fin (N+1)) :
+      (∫ x, V (x i) * (φ x)^2) = ∫ x, V (x 0) * (φ x)^2 := by
+    have h := configuration_integral_perm (Equiv.swap 0 i)
+      (fun x => V (x 0) * (φ x)^2)
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hφ] using h
+  simp_rw [Finset.sum_mul]
+  rw [integral_finsetSum _ (fun i _ => hInt i)]
+  simp only [hEq,Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+
+theorem pairedSpatialState_onebody_energy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (V : Position → ℝ)
+    (hN : 2*K ≤ N+2)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (hv : ∀ j k, Integrable (fun y => (V y * u j y) * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration (N+2),
+      (∑ i : Fin (N+2), V (x i)) * (pairedSpatialState (N+2) K u a x)^2) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+        (∫ y, (V y * u r y) * u r y) := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he (x : Configuration (N+2)) :
+      headState u (fun r y => V y * u r y) c x * headState u u c x =
+        V (x 0) * (φ x)^2 := by
+    rw [headState_mul_potential,headState_eq_linearTensor]
+    change _ = V (x 0) * (pairedSpatialState (N+2) K u a x)^2
+    rw [pairedSpatialState_eq_linearTensor]
+    dsimp [c]
+    ring
+  have h₀ : Integrable (fun x => V (x 0) * (φ x)^2) volume := by
+    have h := headState_product_integrable u (fun r y => V y * u r y) u c c hi hv
+    simpa only [he] using h
+  rw [symmetric_onebody_energy φ V (pairedSpatialState_symmetric _ _ _ _) h₀]
+  have h := pairedHeadState_overlap N K a u (fun r y => V y * u r y) u hN hi hv ho
+  simpa only [← show pairedCoeff (N+2) K a = c from rfl,he,φ,Nat.add_assoc] using h
+
+/-- Potential of a normalized condensate density, with the actual pair kernel. -/
+def condensatePotential (u : Position → ℝ) (W : Position × Position → ℝ)
+    (y : Position) : ℝ :=
+  ∫ x : Position, W (x,y) * (u x * u x)
+
+theorem condensatePotential_matrix {ι : Type*}
+    (u : ι → Position → ℝ) (r s t : ι) (W : Position × Position → ℝ)
+    (hi : Integrable (fun z : Position × Position =>
+      W z * (u r z.1 * u r z.1) * (u s z.2 * u t z.2)) (volume.prod volume)) :
+    Integrable (fun y => (condensatePotential (u r) W y * u s y) * u t y) volume ∧
+    (∫ y, (condensatePotential (u r) W y * u s y) * u t y) =
+      twoBodyOrbitalMatrix u W r s r t := by
+  let F (z : Position × Position) :=
+    W z * (u r z.1 * u r z.1) * (u s z.2 * u t z.2)
+  have h (y : Position) :
+      (∫ x : Position, F (x,y)) =
+        (condensatePotential (u r) W y * u s y) * u t y := by
+    unfold F condensatePotential
+    rw [integral_mul_const]
+    ring
+  constructor
+  · have hF : Integrable F (volume.prod volume) := hi
+    simpa only [h] using hF.integral_prod_right
+  · unfold twoBodyOrbitalMatrix
+    change _ = ∫ z, F z ∂(volume.prod volume)
+    rw [integral_prod_symm F hi]
+    simp only [h]
+
+end PC000597
+
+#print axioms PC000597.headState_mul_potential
+#print axioms PC000597.headState_product_integrable
+#print axioms PC000597.symmetric_onebody_energy
+#print axioms PC000597.pairedSpatialState_onebody_energy
+#print axioms PC000597.condensatePotential_matrix
