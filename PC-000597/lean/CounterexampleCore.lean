@@ -131,3 +131,99 @@ end PC000597
 #print axioms PC000597.scalar_trial_identity
 #print axioms PC000597.pair_coefficient_value
 #print axioms PC000597.pair_coefficient_positive
+
+namespace PC000597
+
+/-- The sign of an injective spin assignment, extended by zero on repeated
+    spin labels. Normalization is not required by the official proposition. -/
+def spinSign {N : ℕ} (s : SpinConfiguration N N) : ℂ := by
+  classical
+  exact if h : Function.Bijective s then
+    (↑((Equiv.ofBijective s h).sign : ℤ) : ℂ)
+  else 0
+
+theorem spinSign_comp {N : ℕ} (s : SpinConfiguration N N)
+    (σ : Equiv.Perm (Fin N)) :
+    spinSign (s ∘ σ) = (↑(σ.sign : ℤ) : ℂ) * spinSign s := by
+  classical
+  have hbij : Function.Bijective (s ∘ σ) ↔ Function.Bijective s := by
+    constructor
+    · intro h
+      have hh := h.comp σ.symm.bijective
+      have he : (s ∘ ⇑σ) ∘ ⇑σ.symm = s := by
+        funext i
+        simp [Function.comp_def]
+      simpa only [he] using hh
+    · intro h
+      exact h.comp σ.bijective
+  by_cases hs : Function.Bijective s
+  · have hsc := hbij.mpr hs
+    simp only [spinSign, dif_pos hs, dif_pos hsc]
+    have he : Equiv.ofBijective (s ∘ σ) hsc =
+        Equiv.ofBijective s hs * σ := by
+      ext i
+      rfl
+    rw [he, Equiv.Perm.sign_mul]
+    simp [Units.val_mul, Int.cast_mul, mul_comm]
+  · have hsc : ¬ Function.Bijective (s ∘ σ) :=
+      fun h => hs (hbij.mp h)
+    simp [spinSign, hs, hsc]
+
+theorem spinSign_id (N : ℕ) :
+    spinSign (fun i : Fin N => i) = 1 := by
+  classical
+  have h : Function.Bijective (fun i : Fin N => i) :=
+    Function.bijective_id
+  have he : Equiv.ofBijective (fun i : Fin N => i) h =
+      (1 : Equiv.Perm (Fin N)) := by
+    ext i
+    rfl
+  simp only [spinSign, dif_pos h]
+  rw [he, Equiv.Perm.sign_one]
+  norm_num
+
+def spinLift {N : ℕ} (φ : Configuration N → ℂ) : WaveFunction N N :=
+  fun x s => φ x * spinSign s
+
+/-- Symmetric position dependence becomes exactly the official fermionic
+    antisymmetry, with q=N. -/
+theorem spinLift_antisymmetric {N : ℕ} (φ : Configuration N → ℂ)
+    (hSymm : ∀ (σ : Equiv.Perm (Fin N)) (x : Configuration N),
+      φ (x ∘ σ) = φ x) : antisymmetric (spinLift φ) := by
+  intro σ
+  filter_upwards [] with x
+  intro s
+  change φ (x ∘ σ) * spinSign (s ∘ σ) =
+    (↑(σ.sign : ℤ) : ℂ) * (φ x * spinSign s)
+  rw [hSymm σ x, spinSign_comp]
+  ring
+
+/-- Every spin-independent potential expectation is multiplied by a
+    state-independent positive factor after the spin lift. -/
+theorem spinLift_density {N : ℕ} (φ : Configuration N → ℂ)
+    (x : Configuration N) :
+    spinDensity (spinLift φ) x =
+      ‖φ x‖^2 * ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 := by
+  unfold spinDensity spinLift
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [norm_mul, mul_pow]
+
+theorem spin_factor_positive (N : ℕ) :
+    0 < ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 := by
+  classical
+  calc
+    0 < (1 : ℝ) := zero_lt_one
+    _ = ‖spinSign (fun i : Fin N => i)‖^2 := by simp [spinSign_id]
+    _ ≤ ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 :=
+      Finset.single_le_sum (fun _ _ => sq_nonneg _)
+        (Finset.mem_univ (fun i : Fin N => i))
+
+end PC000597
+
+#print axioms PC000597.spinSign_comp
+#print axioms PC000597.spinSign_id
+#print axioms PC000597.spinLift_antisymmetric
+#print axioms PC000597.spinLift_density
+#print axioms PC000597.spin_factor_positive
