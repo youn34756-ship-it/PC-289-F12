@@ -1525,7 +1525,7 @@ theorem occupation_first_coordinate {N : ℕ} {ι : Type*}
     Fintype.sum_prod_type]
   change (∑ j : ι, ∑ a : Fin N → ι,
     occupationWeight n (Fin.cons j a) *
-      (if (Fin.cons j a) 0 = r then (1 : ℝ) else 0)) = _
+      (if (Fin.cons (α := fun _ : Fin (N+1) => ι) j a) 0 = r then (1 : ℝ) else 0)) = _
   simp only [Fin.cons_zero]
   rw [Finset.sum_eq_single r]
   · simp [headMultiplicity]
@@ -1627,7 +1627,7 @@ theorem multiplicity_sqrt_ratio (D C A B R S : ℝ)
     Real.sqrt_mul hA.le] at h
   have hden : 0 < Real.sqrt A * Real.sqrt B :=
     mul_pos (Real.sqrt_pos.2 hA) (Real.sqrt_pos.2 hB)
-  rw [mul_div_assoc]
+  rw [← mul_div_assoc]
   exact (div_eq_iff (ne_of_gt hden)).2 h
 
 theorem occupationWeight_nonneg {N : ℕ} {ι : Type*}
