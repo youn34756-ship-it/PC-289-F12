@@ -6028,3 +6028,106 @@ theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
 end PC000597
 
 #print axioms PC000597.pairedPointScalar_eq_integral
+
+namespace PC000597
+
+/-- Collapse for arbitrarily many finite point nuclei with equal positive
+    charges. All hypotheses refer to the original official energy form. -/
+theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
+  intro α hα
+  obtain ⟨N,K,u,hN,hs,hz,ho,hneg⟩ := exists_negative_paired_background α hα
+  let L := Metric.closedBall (0 : Position) 5
+  have hL : IsCompact L := isCompact_closedBall _ _
+  have hu (j : Option (Fin K)) : Continuous (u j) := (hs j).continuous
+  have hc (j : Option (Fin K)) : HasCompactSupport (u j) :=
+    HasCompactSupport.intro hL (hz j)
+  have hi := compactOrbital_product_integrable u hu hc
+  have hun : (∫ x, (u none x)^2) = 1 := by
+    simpa only [pow_two,if_true] using ho none none
+  have hui : Integrable (fun x => (u none x)^2) volume := by
+    simpa only [pow_two] using hi none none
+  let φ := pairedSpatialState (N+2) K u (1/2)
+  let c := pairedCoeff (N+2) K (1/2)
+  have hφ : φ = linearTensor u c := funext (pairedSpatialState_eq_linearTensor _ _ _ _)
+  have hφs : ContDiff ℝ ∞ φ := by rw [hφ]; exact linearTensor_contDiff u c hs
+  have hφc : HasCompactSupport φ := by
+    rw [hφ]
+    exact linearTensor_hasCompactSupport u c L hL hz
+  have hφn : (∫ x, (φ x)^2) = 1 :=
+    pairedSpatialState_normalized (N+2) K u (1/2) hN hi ho
+  let ψ := linearTensor_testWaveFunction u c L hL hz hs
+  have hψ : ψ.1 = realSpinLift φ := by rw [hφ]; rfl
+  have hψa : antisymmetric ψ.1 := by
+    rw [hψ]
+    unfold realSpinLift
+    apply spinLift_antisymmetric
+    intro σ x
+    rw [show φ (x ∘ σ) = φ x from pairedSpatialState_symmetric _ _ _ _ σ x]
+  have hkin := realSpinLift_kinetic_bound ψ φ hψ hφs hφc hφn
+  let T : ℝ := (2/Real.pi)*(((N+2 : ℕ) : ℝ)+spatialGradientEnergy φ)
+  let D := twoBodyOrbitalMatrix u coulombKernel none none none none
+  have hD : 0 ≤ D := by
+    unfold D twoBodyOrbitalMatrix
+    apply integral_nonneg
+    intro z
+    exact mul_nonneg (mul_nonneg (coulombKernel_nonneg z) (mul_self_nonneg _)) (mul_self_nonneg _)
+  let ν := orbitalLaw (u none)
+  letI : IsProbabilityMeasure ν := orbitalLaw_probability _ hui hun
+  letI : NullSingletonClass ν := orbitalLaw_nullSingleton _
+  refine ⟨N+2,by omega,?_⟩
+  intro M hM
+  let μ := nuclearLaw M ν
+  let E (R : Fin M → Position) := T+α*pairedPointScalar N K M (1/2) u R
+  have havg0 := pairedPointScalar_average N K M (1/2) u hM hu hc hui hun
+  have havg : (∫ R, E R ∂μ) =
+      T+α*pairedBackgroundEnergy N K (1/2) u -
+        α*((N+2 : ℕ) : ℝ)^2/(2*(M : ℝ))*D := by
+    unfold E
+    have ht : Integrable (fun _ : Fin M → Position => T) μ := integrable_const _
+    have he : Integrable (fun R => α*pairedPointScalar N K M (1/2) u R) μ :=
+      havg0.1.const_mul _
+    rw [integral_add ht he,integral_const_mul]
+    change (∫ _ : Fin M → Position, T ∂μ)+
+      α*(∫ R, pairedPointScalar N K M (1/2) u R ∂μ) = _
+    rw [integral_const]
+    simp only [measure_univ,ENNReal.toReal_one,one_smul]
+    rw [havg0.2,pairedBackgroundEnergy_eq_scalar N K (1/2) u hN L hL hu hz hi ho]
+    dsimp [D]
+    ring
+  obtain ⟨R,hR,hER⟩ := negative_configuration_of_averaged_energy μ E
+    Function.Injective (nuclearLaw_ae_injective M ν) α
+    (T+α*pairedBackgroundEnergy N K (1/2) u) D (N+2) M hα hM hD hneg havg
+  have hV := pairedPointScalar_eq_integral N K M (1/2) u R hN L hL hu hz hi ho
+  have hpoint (x : Configuration (N+2)) :
+      coulombIntegrand R (equalCharges (N+2) M) ψ.1 x =
+        (coulombPotential R (equalCharges (N+2) M) x*(φ x)^2)*spinFactor (N+2) := by
+    unfold coulombIntegrand
+    rw [hψ,realSpinLift_density]
+    ring
+  have hVI : Integrable (coulombIntegrand R (equalCharges (N+2) M) ψ.1) volume := by
+    have h := hV.1.mul_const (spinFactor (N+2))
+    simpa only [← show pairedSpatialState (N+2) K u (1/2) = φ from rfl,hpoint] using h
+  have hVE : (∫ x, coulombIntegrand R (equalCharges (N+2) M) ψ.1 x) =
+      pairedPointScalar N K M (1/2) u R * spinFactor (N+2) := by
+    simp_rw [hpoint]
+    rw [integral_mul_const]
+    rw [show (∫ x, coulombPotential R (equalCharges (N+2) M) x*(φ x)^2) = _ from hV.2]
+  refine ⟨R,ψ.1,hR,testWaveFunction_memLp ψ,hψa,hkin.1,hVI,?_⟩
+  rw [hVE]
+  have hS := spinFactor_pos (N+2)
+  have hle := hkin.2
+  change (∑ i : Fin (N+2), (magneticKineticEnergy 0 i ψ.1).toReal) ≤
+    spinFactor (N+2)*T at hle
+  have hEn : T+α*pairedPointScalar N K M (1/2) u R < 0 := hER
+  have hmul := mul_neg_of_pos_of_neg hS hEn
+  nlinarith
+
+end PC000597
+
+/-- Refutation of the proposition copied verbatim from the official
+    affirmative PC-597 challenge. -/
+theorem pc597_refutation : ¬ StabilityClaim :=
+  PC000597.refute_of_uniform_discrete_collapse PC000597.uniform_discrete_collapse
+
+#print axioms PC000597.uniform_discrete_collapse
+#print axioms pc597_refutation
