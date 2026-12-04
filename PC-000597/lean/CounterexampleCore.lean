@@ -1481,3 +1481,127 @@ end PC000597
 #print axioms PC000597.sum_two_heads
 #print axioms PC000597.orbitalTensor_twobody_heads
 #print axioms PC000597.linearTensor_twobody_expansion
+
+namespace PC000597
+
+/-- A fixed coordinate in an occupation sector has the same weighted
+    distribution as any other coordinate, by a permutation of assignments. -/
+theorem occupation_fixed_coordinate {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (i j : Fin N) :
+    (∑ a : Fin N → ι, occupationWeight n a *
+      (if a i = r then (1 : ℝ) else 0)) =
+    ∑ a : Fin N → ι, occupationWeight n a *
+      (if a j = r then (1 : ℝ) else 0) := by
+  classical
+  let σ : Equiv.Perm (Fin N) := Equiv.swap i j
+  let e : (Fin N → ι) ≃ (Fin N → ι) :=
+    { toFun := fun a => a ∘ σ
+      invFun := fun a => a ∘ σ.symm
+      left_inv := by intro a; funext k; simp [Function.comp_def]
+      right_inv := by intro a; funext k; simp [Function.comp_def] }
+  let F : (Fin N → ι) → ℝ := fun a =>
+    occupationWeight n a * (if a i = r then 1 else 0)
+  have he (a : Fin N → ι) :
+      F (e a) = occupationWeight n a * (if a j = r then 1 else 0) := by
+    change occupationWeight n (a ∘ σ) * (if a (σ i) = r then 1 else 0) = _
+    rw [occupationWeight_comp]
+    simp [σ]
+  calc
+    _ = ∑ a, F (e a) := (Equiv.sum_comp e F).symm
+    _ = _ := Finset.sum_congr rfl fun a _ => he a
+
+/-- Conditioning the first orbital to equal r leaves exactly the tail
+    assignments counted by headMultiplicity. -/
+theorem occupation_first_coordinate {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι) :
+    (∑ a : Fin (N+1) → ι, occupationWeight n a *
+      (if a 0 = r then (1 : ℝ) else 0)) = headMultiplicity (N := N) n r := by
+  classical
+  let F : (Fin (N+1) → ι) → ℝ := fun a =>
+    occupationWeight n a * (if a 0 = r then 1 else 0)
+  change (∑ a, F a) = _
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) F,
+    Fintype.sum_prod_type]
+  change (∑ j : ι, ∑ a : Fin N → ι,
+    occupationWeight n (Fin.cons j a) *
+      (if (Fin.cons j a) 0 = r then (1 : ℝ) else 0)) = _
+  simp only [Fin.cons_zero]
+  rw [Finset.sum_eq_single r]
+  · simp [headMultiplicity]
+  · intro j _ hj
+    simp [hj]
+  · simp
+
+/-- Double counting occupied slots gives the exact one-particle multiplicity
+    ratio, without invoking a multinomial formula. -/
+theorem occupation_head_double_count {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι) :
+    ((N+1 : ℕ) : ℝ) * headMultiplicity (N := N) n r =
+      (n r : ℝ) * occupationMultiplicity (N := N+1) n := by
+  classical
+  have hterm (a : Fin (N+1) → ι) :
+      occupationWeight n a * (occupationCount a r : ℝ) =
+        (n r : ℝ) * occupationWeight n a := by
+    by_cases h : (fun j => occupationCount a j) = n
+    · have hr : occupationCount a r = n r := congrFun h r
+      have hw : occupationWeight n a = 1 := if_pos h
+      rw [hw,hr]
+      ring
+    · have hw : occupationWeight n a = 0 := if_neg h
+      rw [hw,zero_mul,mul_zero]
+  calc
+    _ = ∑ i : Fin (N+1), headMultiplicity (N := N) n r := by
+      simp [Finset.sum_const, nsmul_eq_mul]
+    _ = ∑ i : Fin (N+1), ∑ a : Fin (N+1) → ι,
+        occupationWeight n a * (if a i = r then (1 : ℝ) else 0) := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [occupation_fixed_coordinate n r i 0, occupation_first_coordinate]
+    _ = ∑ a : Fin (N+1) → ι, ∑ i : Fin (N+1),
+        occupationWeight n a * (if a i = r then (1 : ℝ) else 0) :=
+      Finset.sum_comm
+    _ = ∑ a : Fin (N+1) → ι,
+        occupationWeight n a * (occupationCount a r : ℝ) := by
+      simp_rw [← Finset.mul_sum, ← occupationCount_real_sum]
+    _ = ∑ a : Fin (N+1) → ι, (n r : ℝ) * occupationWeight n a := by
+      exact Finset.sum_congr rfl fun a _ => hterm a
+    _ = _ := by rw [← Finset.mul_sum]; rfl
+
+theorem occupation_remove_ratio {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r : ι)
+    (hr : 0 < n r) :
+    ((N+1 : ℕ) : ℝ) * occupationMultiplicity (N := N) (removeOccupation n r) =
+      (n r : ℝ) * occupationMultiplicity (N := N+1) n := by
+  have h := occupation_head_double_count (N := N) n r
+  rwa [headMultiplicity_eq, if_pos hr] at h
+
+/-- Two removed slots give the exact falling-factorial multiplicity ratio.
+    For r=s the numerator is n_r(n_r-1); for r≠s it is n_r n_s. -/
+theorem occupation_pair_remove_ratio {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (r s : ι)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s) :
+    ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ) *
+      occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s) =
+    (n r : ℝ) * (removeOccupation n r s : ℝ) *
+      occupationMultiplicity (N := N+2) n := by
+  have h₁ := occupation_remove_ratio (N := N+1) n r hr
+  have h₂ := occupation_remove_ratio (N := N) (removeOccupation n r) s hs
+  calc
+    _ = ((N+2 : ℕ) : ℝ) *
+        (((N+1 : ℕ) : ℝ) *
+          occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)) := by ring
+    _ = ((N+2 : ℕ) : ℝ) *
+        ((removeOccupation n r s : ℝ) *
+          occupationMultiplicity (N := N+1) (removeOccupation n r)) := by rw [h₂]
+    _ = (removeOccupation n r s : ℝ) *
+        (((N+2 : ℕ) : ℝ) * occupationMultiplicity (N := N+1) (removeOccupation n r)) := by ring
+    _ = _ := by rw [show ((N+2 : ℕ) : ℝ) = ((N+1+1 : ℕ) : ℝ) by congr 1]; rw [h₁]; ring
+
+end PC000597
+
+#print axioms PC000597.occupation_fixed_coordinate
+#print axioms PC000597.occupation_first_coordinate
+#print axioms PC000597.occupation_head_double_count
+#print axioms PC000597.occupation_remove_ratio
+#print axioms PC000597.occupation_pair_remove_ratio
