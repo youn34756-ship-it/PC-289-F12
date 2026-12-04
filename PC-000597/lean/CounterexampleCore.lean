@@ -4874,7 +4874,7 @@ theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → �
     have hh := hs.continuous_fderiv (by simp)
     fun_prop
   have hc' := hc.fderiv_apply ℝ d
-  simpa only [pow_two] using (h.mul h).integrable_of_hasCompactSupport hc'.mul_right
+  simpa only [pow_two, Pi.mul_apply] using (h.mul h).integrable_of_hasCompactSupport hc'.mul_right
 
 theorem zero_covariantDerivative_squaredL2Norm {N : ℕ} (ψ : TestWaveFunction N N)
     (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
@@ -4913,7 +4913,7 @@ theorem realSpinLift_kinetic_bound {N : ℕ} (ψ : TestWaveFunction N N)
     (∑ i : Fin N, (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤
       spinFactor N * (2 / Real.pi) * ((N : ℝ) + spatialGradientEnergy φ) := by
   have hi : Integrable (fun x => (φ x)^2) volume := by
-    simpa only [pow_two] using
+    simpa only [pow_two, Pi.mul_apply] using
       (hs.continuous.mul hs.continuous).integrable_of_hasCompactSupport hc.mul_right
   have hnorm : squaredL2Norm ψ.1 = ENNReal.ofReal (spinFactor N) := by
     rw [hψ,realSpinLift_squaredL2Norm φ hi,hn,one_mul]
@@ -4939,7 +4939,8 @@ theorem realSpinLift_kinetic_bound {N : ℕ} (ψ : TestWaveFunction N N)
         (mul_nonneg (hQnonneg i) (spinFactor_pos N).le),
         ← ENNReal.ofReal_mul (by positivity : 0 ≤ 2 / Real.pi)] at hb
       have hreal := ENNReal.toReal_mono ENNReal.ofReal_ne_top hb
-      rw [ENNReal.toReal_ofReal (by positivity)] at hreal
+      rw [ENNReal.toReal_ofReal (mul_nonneg (by positivity : 0 ≤ 2 / Real.pi)
+        (add_nonneg (spinFactor_pos N).le (mul_nonneg (hQnonneg i) (spinFactor_pos N).le)))] at hreal
       linarith
     apply (Finset.sum_le_sum fun i _ => h i).trans
     unfold spatialGradientEnergy
