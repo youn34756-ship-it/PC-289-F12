@@ -1,5 +1,5 @@
 name = "PC000597Negative"
-defaultTargets = ["CounterexampleCore"]
+defaultTargets = ["CounterexampleCore", "Solution"]
 
 [[require]]
 name = "mathlib"
@@ -11,3 +11,7 @@ name = "OfficialDefinitions"
 
 [[lean_lib]]
 name = "CounterexampleCore"
+
+[[lean_lib]]
+name = "Solution"
+srcDir = "../submission"
