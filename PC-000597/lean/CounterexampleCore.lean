@@ -2659,9 +2659,9 @@ namespace PC000597
 /-- Pullback of local integrability by a continuous measure-preserving map.
     Compact cutoffs avoid assuming global integrability of the Coulomb kernel. -/
 theorem localIntegrable_measurePreserving_comp
-    {X Y : Type*} [TopologicalSpace X] [T2Space X] [PseudoMetrizableSpace X]
+    {X Y : Type*} [MetricSpace X]
     [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
-    [TopologicalSpace Y] [T2Space Y] [PseudoMetrizableSpace Y]
+    [MetricSpace Y]
     [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
     {μ : Measure X} {ν : Measure Y} {f : X → Y} {g : Y → ℝ}
     (hf : Continuous f) (hp : MeasurePreserving f μ ν)
@@ -2680,9 +2680,9 @@ theorem localIntegrable_measurePreserving_comp
 /-- On a product of locally finite Euclidean-type measures a locally
     integrable function of the first coordinate remains locally integrable. -/
 theorem localIntegrable_prod_fst
-    {X Y : Type*} [TopologicalSpace X] [T2Space X] [PseudoMetrizableSpace X]
+    {X Y : Type*} [MetricSpace X]
     [LocallyCompactSpace X] [MeasurableSpace X] [BorelSpace X]
-    [TopologicalSpace Y] [T2Space Y] [PseudoMetrizableSpace Y]
+    [MetricSpace Y]
     [LocallyCompactSpace Y] [MeasurableSpace Y] [BorelSpace Y]
     {μ : Measure X} {ν : Measure Y} [SigmaFinite μ] [SigmaFinite ν]
     [IsFiniteMeasureOnCompacts ν] {f : X → ℝ} (hf : LocallyIntegrable f μ) :
@@ -2706,10 +2706,9 @@ theorem localIntegrable_prod_fst
 /-- The Coulomb singularity |x|⁻¹ is locally integrable in dimension three. -/
 theorem coulomb_origin_locallyIntegrable :
     LocallyIntegrable (fun x : Position => ‖x‖⁻¹) volume := by
-  apply locallyIntegrable_of_norm_le_rpow
+  refine locallyIntegrable_of_norm_le_rpow
     (E := Position) (C := 1) (α := 1)
-  · norm_num [finrank_euclideanSpace]
-  · norm_num [finrank_euclideanSpace]
+    (by norm_num [finrank_euclideanSpace]) (by norm_num [finrank_euclideanSpace]) ?_ ?_
   · filter_upwards [] with x
     rw [Real.rpow_neg_one, one_mul, Real.norm_of_nonneg (inv_nonneg.mpr (norm_nonneg _))]
   · exact (measurable_norm.inv).aestronglyMeasurable
