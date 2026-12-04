@@ -1605,3 +1605,101 @@ end PC000597
 #print axioms PC000597.occupation_head_double_count
 #print axioms PC000597.occupation_remove_ratio
 #print axioms PC000597.occupation_pair_remove_ratio
+
+namespace PC000597
+
+/-- A square-root normalization identity used in the exact two-particle
+    transition between two occupation sectors. -/
+theorem multiplicity_sqrt_ratio (D C A B R S : ℝ)
+    (hD : 0 ≤ D) (hC : 0 ≤ C) (hA : 0 < A) (hB : 0 < B)
+    (hR : 0 ≤ R) (hS : 0 ≤ S)
+    (h₁ : D*C = R*A) (h₂ : D*C = S*B) :
+    D * (C / (Real.sqrt A * Real.sqrt B)) =
+      Real.sqrt R * Real.sqrt S := by
+  have hprod : (D*C)^2 = (R*S)*(A*B) := by
+    calc
+      _ = (D*C)*(D*C) := by ring
+      _ = (R*A)*(S*B) := congrArg₂ (· * ·) h₁ h₂
+      _ = _ := by ring
+  have h := congrArg Real.sqrt hprod
+  rw [Real.sqrt_sq (mul_nonneg hD hC),
+    Real.sqrt_mul (mul_nonneg hR hS), Real.sqrt_mul hR,
+    Real.sqrt_mul hA.le] at h
+  have hden : 0 < Real.sqrt A * Real.sqrt B :=
+    mul_pos (Real.sqrt_pos.2 hA) (Real.sqrt_pos.2 hB)
+  rw [mul_div_assoc]
+  exact (div_eq_iff (ne_of_gt hden)).2 h
+
+theorem occupationWeight_nonneg {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) (a : Fin N → ι) :
+    0 ≤ occupationWeight n a := by
+  unfold occupationWeight
+  split <;> norm_num
+
+theorem occupationMultiplicity_nonneg {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (n : ι → ℕ) :
+    0 ≤ occupationMultiplicity (N := N) n := by
+  unfold occupationMultiplicity
+  exact Finset.sum_nonneg fun a _ => occupationWeight_nonneg n a
+
+/-- This is the normalized two-particle transition coefficient obtained
+    from the actual finite occupation vectors. In particular, a pair of
+    particles moved from the condensate to an initially empty excited
+    orbital has the square-root factor sqrt(2*n₀*(n₀-1)).
+    The counting factors are proved by the preceding double-counting
+    identities rather than assumed as abstract creation-operator rules. -/
+theorem occupation_pair_normalized_transition {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s t w : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m)
+    (hr : 0 < n r) (hs : 0 < removeOccupation n r s)
+    (ht : 0 < m t) (hw : 0 < removeOccupation m t w)
+    (he : removeOccupation (removeOccupation n r) s =
+      removeOccupation (removeOccupation m t) w) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N)
+        (fun a => occupationWeight n a /
+          Real.sqrt (occupationMultiplicity (N := N+2) n))
+        (fun a => occupationWeight m a /
+          Real.sqrt (occupationMultiplicity (N := N+2) m)) r s t w =
+    Real.sqrt ((n r : ℝ) * (removeOccupation n r s : ℝ)) *
+      Real.sqrt ((m t : ℝ) * (removeOccupation m t w : ℝ)) := by
+  let A := occupationMultiplicity (N := N+2) n
+  let B := occupationMultiplicity (N := N+2) m
+  let C := occupationMultiplicity (N := N) (removeOccupation (removeOccupation n r) s)
+  let D : ℝ := ((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)
+  let R : ℝ := (n r : ℝ) * (removeOccupation n r s : ℝ)
+  let S : ℝ := (m t : ℝ) * (removeOccupation m t w : ℝ)
+  have h₁ : D*C = R*A := occupation_pair_remove_ratio n r s hr hs
+  have h₂ : D*C = S*B := by
+    dsimp [D,C,S,B]
+    rw [he]
+    exact occupation_pair_remove_ratio m t w ht hw
+  have hcoef :
+      pairReducedCoefficient (N := N)
+        (fun a => occupationWeight n a / Real.sqrt A)
+        (fun a => occupationWeight m a / Real.sqrt B) r s t w =
+      C / (Real.sqrt A * Real.sqrt B) := by
+    unfold pairReducedCoefficient
+    simp_rw [div_mul_div_comm, ← Finset.sum_div]
+    have hmatch := pairReducedCoefficient_occupation_match
+      (N := N) n m r s t w hr hs ht hw he
+    unfold pairReducedCoefficient at hmatch
+    rw [hmatch]
+  change D * pairReducedCoefficient (N := N)
+    (fun a => occupationWeight n a / Real.sqrt A)
+    (fun a => occupationWeight m a / Real.sqrt B) r s t w =
+    Real.sqrt R * Real.sqrt S
+  rw [hcoef]
+  exact multiplicity_sqrt_ratio D C A B R S
+    (by dsimp [D]; positivity)
+    (occupationMultiplicity_nonneg _)
+    hn hm (by dsimp [R]; positivity) (by dsimp [S]; positivity) h₁ h₂
+
+end PC000597
+
+#print axioms PC000597.multiplicity_sqrt_ratio
+#print axioms PC000597.occupationWeight_nonneg
+#print axioms PC000597.occupationMultiplicity_nonneg
+#print axioms PC000597.occupation_pair_normalized_transition
