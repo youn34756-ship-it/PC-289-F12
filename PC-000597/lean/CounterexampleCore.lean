@@ -1198,10 +1198,11 @@ theorem occupationCount_cons {N : ℕ} {ι : Type*} [DecidableEq ι]
   rw [Fin.sum_univ_succ] at h₁
   simp only [Fin.cons_zero, Fin.cons_succ] at h₁
   by_cases h : r = j
-  · simp only [h, if_true] at h₁ ⊢
-    exact_mod_cast (show (occupationCount (Fin.cons r a) j : ℝ) =
+  · subst r
+    simp only [if_true] at h₁ ⊢
+    exact_mod_cast (show (occupationCount (Fin.cons j a) j : ℝ) =
       (occupationCount a j : ℝ) + 1 by linarith)
-  · simp only [h, if_false, add_zero] at h₁ ⊢
+  · simp only [h, if_false, zero_add, add_zero] at h₁ ⊢
     exact_mod_cast (h₁.trans h₂.symm)
 
 /-- Removing one specified particle changes the required occupation vector
@@ -1298,15 +1299,15 @@ theorem pairReducedCoefficient_occupation_selection
   all_goals try simp
   let p := removeOccupation (removeOccupation n r) s
   let q := removeOccupation (removeOccupation m t) w
-  change occupationWeight p a * occupationWeight q a = 0
+  change occupationWeight p a = 0 ∨ occupationWeight q a = 0
   by_cases h : (fun j => occupationCount a j) = p
   · have h' : (fun j => occupationCount a j) ≠ q := by
       intro hh
       exact hne (h.symm.trans hh)
     have hz : occupationWeight q a = 0 := if_neg h'
-    rw [hz,mul_zero]
+    exact Or.inr hz
   · have hz : occupationWeight p a = 0 := if_neg h
-    rw [hz,zero_mul]
+    exact Or.inl hz
 
 /-- If the spectator occupations coincide, the unnormalized matrix element
     is exactly their multiplicity, rather than an independent hypothesis. -/
@@ -1465,11 +1466,13 @@ theorem linearTensor_twobody_expansion {N : ℕ} {ι : Type*}
       apply Finset.sum_congr rfl
       intro w _
       rw [Finset.sum_eq_single a]
-      · dsimp [f,K]
-        rw [integral_const_mul, orbitalTensor_twobody_heads u W ho, if_pos rfl]
+      · dsimp only [f,K]
+        rw [integral_const_mul]
+        rw [orbitalTensor_twobody_heads u W ho r s t w a a, if_pos rfl]
       · intro b _ hb
-        dsimp [f,K]
-        rw [integral_const_mul, orbitalTensor_twobody_heads u W ho,
+        dsimp only [f,K]
+        rw [integral_const_mul]
+        rw [orbitalTensor_twobody_heads u W ho r s t w a b,
           if_neg (Ne.symm hb), mul_zero]
       · simp
 
