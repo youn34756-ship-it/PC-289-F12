@@ -5715,3 +5715,146 @@ end PC000597
 #print axioms PC000597.orbitalLaw_probability
 #print axioms PC000597.orbitalLaw_pair_integrable_integral
 #print axioms PC000597.orbitalLaw_pointPotential
+
+namespace PC000597
+
+theorem nuclearLaw_integrable_one (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a : Fin M) (f : Position → ℝ)
+    (hf : Integrable f ν) :
+    Integrable (fun R : Fin M → Position => f (R a)) (nuclearLaw M ν) := by
+  exact (show MeasurePreserving (fun R : Fin M → Position => R a)
+    (nuclearLaw M ν) ν from ⟨measurable_pi_apply a,nuclearLaw_marginal M ν a⟩)
+      .integrable_comp_of_integrable hf
+
+theorem nuclearLaw_integrable_pair (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (a b : Fin M) (hab : a ≠ b)
+    (f : Position × Position → ℝ) (hf : Integrable f (ν.prod ν)) :
+    Integrable (fun R : Fin M → Position => f (R a,R b)) (nuclearLaw M ν) := by
+  exact (show MeasurePreserving (fun R : Fin M → Position => (R a,R b))
+    (nuclearLaw M ν) (ν.prod ν) from ⟨by fun_prop,nuclearLaw_pair_marginal M ν a b hab⟩)
+      .integrable_comp_of_integrable hf
+
+theorem nuclearLaw_pair_sum (M : ℕ) (ν : Measure Position)
+    [IsProbabilityMeasure ν] (f : Position × Position → ℝ)
+    (hm : Measurable f) (hi : Integrable f (ν.prod ν)) :
+    Integrable (fun R : Fin M → Position =>
+      ∑ a : Fin M, ∑ b : Fin M, if a < b then f (R a,R b) else 0) (nuclearLaw M ν) ∧
+    (∫ R : Fin M → Position, (∑ a : Fin M, ∑ b : Fin M,
+      if a < b then f (R a,R b) else 0) ∂nuclearLaw M ν) =
+      (M : ℝ)*((M : ℝ)-1)/2*(∫ z, f z ∂ν.prod ν) := by
+  classical
+  have h (a b : Fin M) : Integrable (fun R : Fin M → Position =>
+      if a < b then f (R a,R b) else 0) (nuclearLaw M ν) := by
+    by_cases hab : a < b
+    · simp only [hab,if_true]
+      exact nuclearLaw_integrable_pair M ν a b (ne_of_lt hab) f hi
+    · simp [hab]
+  constructor
+  · exact integrable_finsetSum _ fun a _ => integrable_finsetSum _ fun b _ => h a b
+  · rw [integral_finsetSum _ (fun a _ => integrable_finsetSum _ fun b _ => h a b)]
+    simp_rw [integral_finsetSum _ (fun b _ => h _ b)]
+    have he (a b : Fin M) :
+        (∫ R : Fin M → Position, (if a < b then f (R a,R b) else 0) ∂nuclearLaw M ν) =
+          if a < b then (∫ z, f z ∂ν.prod ν) else 0 := by
+      by_cases hab : a < b
+      · simp only [hab,if_true]
+        exact nuclearLaw_integral_pair M ν a b (ne_of_lt hab) f hm
+      · simp [hab]
+    simp_rw [he]
+    exact unordered_pair_sum_const M _
+
+/-- The exact finite-nucleus scalar potential energy of the paired state.
+    This formula is derived below from the original configuration integral. -/
+def pairedPointScalar (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (R : Fin M → Position) : ℝ :=
+  pairedTwoBodyScaledSum N K a u coulombKernel / 2 -
+  (((N+2 : ℕ) : ℝ)/(M : ℝ)) *
+    (∑ b : Fin M, ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+      condensatePotential (u r) coulombKernel (R b)) +
+  (((N+2 : ℕ) : ℝ)/(M : ℝ))^2 *
+    (∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0)
+
+theorem twoBodyOrbitalMatrix_density (u : Position → ℝ)
+    (v : Position → ℝ) :
+    coulombBilinear (fun x => (u x)^2) (fun x => (v x)^2) =
+      ∫ z : Position × Position, coulombKernel z*(u z.1*u z.1)*(v z.2*v z.2)
+        ∂(volume.prod volume) := by
+  unfold coulombBilinear
+  apply integral_congr_ae
+  filter_upwards [] with z
+  ring
+
+theorem pairedPointScalar_average (N K M : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hM : 0 < M) (hu : ∀ j, Continuous (u j)) (hc : ∀ j, HasCompactSupport (u j))
+    (hi : Integrable (fun x => (u none x)^2) volume)
+    (hn : (∫ x, (u none x)^2) = 1) :
+    Integrable (pairedPointScalar N K M a u) (nuclearLaw M (orbitalLaw (u none))) ∧
+    (∫ R, pairedPointScalar N K M a u R ∂nuclearLaw M (orbitalLaw (u none))) =
+      pairedBackgroundScalar N K a u coulombKernel -
+        (((N+2 : ℕ) : ℝ)^2/(2*(M : ℝ))) *
+          twoBodyOrbitalMatrix u coulombKernel none none none none := by
+  classical
+  let ν := orbitalLaw (u none)
+  letI : IsProbabilityMeasure ν := orbitalLaw_probability (u none) hi hn
+  let μ := nuclearLaw M ν
+  let P (r : Option (Fin K)) := condensatePotential (u r) coulombKernel
+  let D (r : Option (Fin K)) := twoBodyOrbitalMatrix u coulombKernel none r none r
+  let m (r : Option (Fin K)) := pairedSingleMean (N+2) K a r
+  let n : ℝ := ((N+2 : ℕ) : ℝ)
+  let z : ℝ := n/(M : ℝ)
+  let E : ℝ := pairedTwoBodyScaledSum N K a u coulombKernel/2
+  let A (R : Fin M → Position) : ℝ := ∑ b : Fin M, ∑ r : Option (Fin K), m r * P r (R b)
+  let B (R : Fin M → Position) : ℝ :=
+    ∑ b : Fin M, ∑ c : Fin M, if b < c then coulombKernel (R b,R c) else 0
+  have hP (r : Option (Fin K)) :
+      Integrable (P r) ν ∧ (∫ x, P r x ∂ν) = D r := by
+    have h := orbitalLaw_pointPotential (u none) (u r) (hu none) (hu r) (hc none) (hc r)
+    rw [twoBodyOrbitalMatrix_density] at h
+    exact h
+  have hK : Measurable coulombKernel := by unfold coulombKernel; fun_prop
+  have hB := orbitalLaw_pair_integrable_integral (u none) (hu none) (hc none)
+  have hB' := nuclearLaw_pair_sum M ν coulombKernel hK hB.1
+  have hBi : Integrable B μ := hB'.1
+  have hBe : (∫ R, B R ∂μ) = (M : ℝ)*((M : ℝ)-1)/2*D none := by
+    rw [show (∫ R, B R ∂μ) = _ from hB'.2]
+    rw [hB.2,twoBodyOrbitalMatrix_density]
+    rfl
+  have hAi (b : Fin M) (r : Option (Fin K)) :
+      Integrable (fun R : Fin M → Position => m r*P r (R b)) μ :=
+    (nuclearLaw_integrable_one M ν b (P r) (hP r).1).const_mul _
+  have hA : Integrable A μ :=
+    integrable_finsetSum _ fun b _ => integrable_finsetSum _ fun r _ => hAi b r
+  have hAe : (∫ R, A R ∂μ) = (M : ℝ)*(∑ r, m r*D r) := by
+    unfold A
+    rw [integral_finsetSum _ (fun b _ => integrable_finsetSum _ fun r _ => hAi b r)]
+    simp_rw [integral_finsetSum _ (fun r _ => hAi _ r),integral_const_mul]
+    simp_rw [show ∀ b : Fin M, ∀ r : Option (Fin K),
+        (∫ R : Fin M → Position, P r (R b) ∂μ) = D r from
+      fun b r => (nuclearLaw_integral_one M ν b (P r)
+        (pointPotential_measurable (u r) (hu r))).trans (hP r).2]
+    simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+  have hconst : Integrable (fun _ : Fin M → Position => E) μ := integrable_const _
+  have he (R : Fin M → Position) :
+      pairedPointScalar N K M a u R = E-z*A R+z^2*B R := rfl
+  have hzi := hA.const_mul z
+  have hbi := hBi.const_mul (z^2)
+  have hM' : 0 < (M : ℝ) := by exact_mod_cast hM
+  constructor
+  · simpa only [he] using (hconst.sub hzi).add hbi
+  · simp_rw [he]
+    change (∫ R, ((fun _ : Fin M → Position => E) -
+      (fun R => z*A R) + (fun R => z^2*B R)) R ∂μ) = _
+    rw [integral_add' (hconst.sub hzi) hbi,integral_sub' hconst hzi]
+    simp only [integral_const,measure_univ,ENNReal.toReal_one,one_smul]
+    rw [integral_const_mul,hAe,integral_const_mul,hBe]
+    change E-z*((M : ℝ)*∑ r, m r*D r)+
+      z^2*((M : ℝ)*((M : ℝ)-1)/2*D none) =
+      E-n*(∑ r, m r*D r)+n^2/2*D none-n^2/(2*(M : ℝ))*D none
+    dsimp [z]
+    field_simp [hM'.ne'] <;> ring
+
+end PC000597
+
+#print axioms PC000597.nuclearLaw_pair_sum
+#print axioms PC000597.pairedPointScalar_average
