@@ -3850,12 +3850,12 @@ theorem pairedBackgroundScalar_tendsto (K : ℕ) (a : ℝ)
       (pairedCondensateBackground (N+2) K a / ((N+2 : ℕ) : ℝ))*D/2)
       atTop (𝓝 (-D/2)) := by
     have h := (pairedCondensateBackground_tendsto K a).comp (tendsto_add_atTop_nat 2)
-    simpa only [neg_mul,one_mul] using (h.mul (tendsto_const_nhds (x := D))).div_const 2
+    simpa only [Function.comp_def,neg_mul,one_mul] using (h.mul (tendsto_const_nhds (x := D))).div_const 2
   have hd (j : Fin K) : Tendsto (fun N : ℕ =>
       (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
       atTop (𝓝 0) := by
     have h := (pairedMixedBackground_tendsto K a j).comp (tendsto_add_atTop_nat 2)
-    simpa only [zero_mul] using h.mul (tendsto_const_nhds (x := d j))
+    simpa only [Function.comp_def,zero_mul] using h.mul (tendsto_const_nhds (x := d j))
   have hs : Tendsto (fun N : ℕ =>
       ∑ j : Fin K, (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
       atTop (𝓝 0) := by
