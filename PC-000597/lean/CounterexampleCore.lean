@@ -5878,7 +5878,7 @@ theorem pointOrbital_integrable {ι : Type*} (u : ι → Position → ℝ)
     simp [hz]
   have h := LocallyIntegrable.integrable_smul_right_of_hasCompactSupport
     (coulomb_shift_locallyIntegrable R) ((hu j).mul (hu k)) hs
-  simpa only [coulombKernel,smul_eq_mul,mul_assoc] using h
+  simpa only [coulombKernel,smul_eq_mul,mul_assoc,Pi.mul_apply] using h
 
 theorem pairedState_onebody_integrable (N K : ℕ) (a : ℝ)
     (u : Option (Fin K) → Position → ℝ) (V : Position → ℝ)
@@ -5902,8 +5902,9 @@ theorem pairedState_onebody_integrable (N K : ℕ) (a : ℝ)
   have hI (i : Fin (N+2)) : Integrable (fun x => V (x i)*(φ x)^2) volume := by
     have h := configuration_integrable_perm (Equiv.swap 0 i)
       (fun x => V (x 0)*(φ x)^2) h₀
-    simpa only [Function.comp_apply,Equiv.swap_apply_left,
-      pairedSpatialState_symmetric] using h
+    have hsym : ∀ (σ : Equiv.Perm (Fin (N+2))) x, φ (x ∘ σ) = φ x :=
+      pairedSpatialState_symmetric _ _ _ _
+    simpa only [Function.comp_apply,Equiv.swap_apply_left,hsym] using h
   simp_rw [Finset.sum_mul]
   exact integrable_finsetSum _ fun i _ => hI i
 
@@ -5968,7 +5969,10 @@ theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
     have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
       funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
     rw [h]
-    exact linearTensor_continuous u _ hu
+    unfold linearTensor
+    have hh (b : Fin (N+2) → Option (Fin K)) : Continuous (orbitalTensor u b) :=
+      orbitalTensor_continuous u b hu
+    fun_prop
   have hφs : HasCompactSupport φ := by
     have h : φ = linearTensor u (pairedCoeff (N+2) K a) :=
       funext (pairedSpatialState_eq_linearTensor (N+2) K u a)
@@ -5989,6 +5993,9 @@ theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
     have hswap : (∑ i : Fin (N+2), ∑ b : Fin M, ‖x i-R b‖⁻¹) =
         ∑ b : Fin M, ∑ i : Fin (N+2), ‖x i-R b‖⁻¹ := Finset.sum_comm
     rw [hswap]
+    change ((∑ i : Fin (N+2), ∑ j : Fin (N+2), if i < j then ‖x i-x j‖⁻¹ else 0) -
+      z*(∑ b : Fin M, ∑ i : Fin (N+2), ‖x i-R b‖⁻¹) +
+      (∑ b : Fin M, ∑ c : Fin M, if b < c then z*z*‖R b-R c‖⁻¹ else 0))*(φ x)^2 = _
     have hsum : (∑ b : Fin M, ∑ c : Fin M,
         if b < c then z*z*‖R b-R c‖⁻¹ else 0) =
         z^2*(∑ b : Fin M, ∑ c : Fin M, if b < c then ‖R b-R c‖⁻¹ else 0) := by
@@ -6012,8 +6019,10 @@ theorem pairedPointScalar_eq_integral (N K M : ℕ) (a : ℝ)
     unfold condensatePotential
     simp only [mul_assoc]
   constructor
-  · simpa only [← show pairedSpatialState (N+2) K u a = φ from rfl,he] using
-      (hE.sub hzi).add hCi
+  · have h := (hE.sub hzi).add hCi
+    change Integrable (fun x => E x-z*(∑ b : Fin M, A b x)+(z^2*C)*(φ x)^2) volume at h
+    simp_rw [← he] at h
+    exact h
   · change (∫ x, coulombPotential R (equalCharges (N+2) M) x*(φ x)^2) = _
     simp_rw [he]
     change (∫ x, ((E-(fun x => z*(∑ b : Fin M, A b x)))+
