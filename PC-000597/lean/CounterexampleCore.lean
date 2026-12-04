@@ -227,3 +227,142 @@ end PC000597
 #print axioms PC000597.spinLift_antisymmetric
 #print axioms PC000597.spinLift_density
 #print axioms PC000597.spin_factor_positive
+
+namespace PC000597
+
+/-- The zero test function is admissible on the official smooth compact core. -/
+def zeroTestWaveFunction (N q : ℕ) : TestWaveFunction N q :=
+  ⟨0, contDiff_const, HasCompactSupport.zero⟩
+
+theorem squaredL2Norm_zero (N q : ℕ) :
+    squaredL2Norm (0 : WaveFunction N q) = 0 := by
+  simp [squaredL2Norm, spinDensity]
+
+theorem zero_magnetic_form {N q : ℕ} (A : Position → Position) (i : Fin N) :
+    magneticLaplacianForm A i (zeroTestWaveFunction N q) = 0 := by
+  unfold magneticLaplacianForm
+  apply Finset.sum_eq_zero
+  intro j _
+  have hz : covariantDerivative A i j (zeroTestWaveFunction N q) =
+      (0 : WaveFunction N q) := by
+    funext x s
+    change -Complex.I *
+        fderiv ℝ (fun _ : Configuration N => (0 : SpinConfiguration N q → ℂ)) x
+          (Pi.single i (EuclideanSpace.single j 1)) s +
+        (↑(A (x i) j) : ℂ) * 0 = 0
+    simp
+  rw [hz, squaredL2Norm_zero]
+
+/-- Pointwise upper bound on the actual official resolvent integrand, using
+    the two admissible competitors 0 and ψ. It avoids a spectral identification
+    of the variational definition. -/
+theorem kinetic_integrand_le_min {N q : ℕ} (A : Position → Position)
+    (i : Fin N) (ψ : TestWaveFunction N q) (t : ℝ) :
+    (⨅ v : TestWaveFunction N q,
+      squaredL2Norm (ψ.1 - v.1) +
+        (ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i v) ≤
+      min (squaredL2Norm ψ.1)
+        ((ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ) := by
+  apply le_min
+  · calc
+      _ ≤ squaredL2Norm (ψ.1 - (zeroTestWaveFunction N q).1) +
+          (ENNReal.ofReal (t ^ 2))⁻¹ *
+            magneticLaplacianForm A i (zeroTestWaveFunction N q) :=
+        iInf_le _ (zeroTestWaveFunction N q)
+      _ = squaredL2Norm ψ.1 := by
+        rw [zero_magnetic_form]
+        simp [zeroTestWaveFunction]
+  · calc
+      _ ≤ squaredL2Norm (ψ.1 - ψ.1) +
+          (ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ :=
+        iInf_le _ ψ
+      _ = _ := by rw [sub_self, squaredL2Norm_zero, zero_add]
+
+/-- The corresponding integrated upper bound for the unchanged official
+    magnetic kinetic form. The explicit integration is a separate step. -/
+theorem magneticKineticEnergy_le_min_integral {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q) :
+    magneticKineticEnergy A i ψ.1 ≤ ENNReal.ofReal (2 / Real.pi) *
+      (∫⁻ t in Set.Ioi (0 : ℝ), min (squaredL2Norm ψ.1)
+        ((ENNReal.ofReal (t ^ 2))⁻¹ * magneticLaplacianForm A i ψ)) := by
+  unfold magneticKineticEnergy
+  exact mul_le_mul' le_rfl
+    (lintegral_mono fun t => kinetic_integrand_le_min A i ψ t)
+
+/-- Negative expectation yields an actual admissible negative-energy point.
+    The a.e. admissibility hypothesis is where nuclear distinctness enters. -/
+theorem exists_negative_on_ae {Ω : Type*} [MeasurableSpace Ω]
+    (μ : Measure Ω) (E : Ω → ℝ) (good : Ω → Prop)
+    (hgood : ∀ᵐ x ∂μ, good x) (hneg : (∫ x, E x ∂μ) < 0) :
+    ∃ x, good x ∧ E x < 0 := by
+  by_contra! h
+  have hn : ∀ᵐ x ∂μ, 0 ≤ E x :=
+    hgood.mono fun x hx => h x hx
+  exact (not_lt_of_ge (integral_nonneg_of_ae hn)) hneg
+
+/-- Use the finite-M averaged energy identity (11), once its Fubini and
+    independence calculations have been established. -/
+theorem negative_configuration_of_averaged_energy
+    {Ω : Type*} [MeasurableSpace Ω] (μ : Measure Ω)
+    (E : Ω → ℝ) (good : Ω → Prop) (hgood : ∀ᵐ x ∂μ, good x)
+    (α B D : ℝ) (N M : ℕ) (hα : 0 < α) (hM : 0 < M)
+    (hD : 0 ≤ D) (hB : B < 0)
+    (havg : (∫ x, E x ∂μ) = B - α * (N : ℝ)^2 / (2 * (M : ℝ)) * D) :
+    ∃ x, good x ∧ E x < 0 := by
+  apply exists_negative_on_ae μ E good hgood
+  rw [havg]
+  have hm : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
+  have hsub : 0 ≤ α * (N : ℝ)^2 / (2 * (M : ℝ)) * D :=
+    mul_nonneg (div_nonneg (mul_nonneg hα.le (sq_nonneg _))
+      (mul_nonneg (by norm_num) hm.le)) hD
+  linarith
+
+/-- Exact cancellation of the N² condensate/background terms, equation (7). -/
+theorem condensate_background_identity (N m D : ℝ) :
+    D / 2 * ((N-m)*(N-m-1)-2*N*(N-m)+N^2) =
+      D / 2 * (m^2-(N-m)) := by ring
+
+/-- Large finite subdivision parameter makes the leading energy negative. -/
+theorem choose_subdivision (α β D T D₀ : ℝ)
+    (hα : 0 < α) (hβ : 0 < β) (hD : 0 < D) (hD₀ : 0 ≤ D₀) :
+    ∃ L : ℕ, 0 < L ∧ T - α * (D₀ / 2 + β * (L : ℝ) * D) < 0 := by
+  have hp : 0 < α * β * D := mul_pos (mul_pos hα hβ) hD
+  obtain ⟨L,hL⟩ := exists_nat_gt (max 1 (T / (α * β * D)))
+  have hL1 : (1 : ℝ) < (L : ℝ) := lt_of_le_of_lt (le_max_left _ _) hL
+  have hL2 : T / (α * β * D) < (L : ℝ) :=
+    lt_of_le_of_lt (le_max_right _ _) hL
+  have hLpos : 0 < L := by exact_mod_cast (show (0 : ℝ) < (L : ℝ) by linarith)
+  have ht : T < (L : ℝ) * (α * β * D) := (div_lt_iff₀ hp).mp hL2
+  have hd : 0 ≤ α * (D₀ / 2) := mul_nonneg hα.le (by positivity)
+  refine ⟨L,hLpos,?_⟩
+  nlinarith only [ht,hd]
+
+/-- Taking N to infinity is only a way to obtain a finite admissible N.
+    No infinite-particle system occurs in the final counterexample. -/
+theorem finite_negative_energy_of_limits (K : ℕ) (α t v : ℝ)
+    (T V : ℕ → ℝ)
+    (hT : Filter.Tendsto T Filter.atTop (𝓝 t))
+    (hV : Filter.Tendsto V Filter.atTop (𝓝 v))
+    (hneg : t + α * v < 0) :
+    ∃ N : ℕ, K ≤ N ∧ 0 < N ∧ T N + α * V N < 0 := by
+  have hlim : Filter.Tendsto (fun n => T n + α * V n) Filter.atTop
+      (𝓝 (t + α * v)) := hT.add (tendsto_const_nhds.mul hV)
+  have he : ∀ᶠ n in Filter.atTop, T n + α * V n < 0 :=
+    (tendsto_order.1 hlim).2 0 hneg
+  obtain ⟨n, hn⟩ := Filter.eventually_atTop.1 he
+  refine ⟨max (max K 1) n, ?_, ?_, hn _ (le_max_right _ _)⟩
+  · exact (le_max_left K 1).trans (le_max_left _ _)
+  · exact Nat.zero_lt_of_lt (lt_of_lt_of_le Nat.zero_lt_one
+      ((le_max_right K 1).trans (le_max_left _ _)))
+
+end PC000597
+
+#print axioms PC000597.squaredL2Norm_zero
+#print axioms PC000597.zero_magnetic_form
+#print axioms PC000597.kinetic_integrand_le_min
+#print axioms PC000597.magneticKineticEnergy_le_min_integral
+#print axioms PC000597.exists_negative_on_ae
+#print axioms PC000597.negative_configuration_of_averaged_energy
+#print axioms PC000597.condensate_background_identity
+#print axioms PC000597.choose_subdivision
+#print axioms PC000597.finite_negative_energy_of_limits
