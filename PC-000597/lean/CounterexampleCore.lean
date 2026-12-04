@@ -4805,3 +4805,153 @@ end PC000597
 #print axioms PC000597.orbital_derivative_product_integrable
 #print axioms PC000597.pairedSpatialState_gradient_energy
 #print axioms PC000597.pairedSpatialState_gradient_tendsto
+
+namespace PC000597
+
+/-- The positive spin multiplicity factor is kept explicit; normalization
+    in spin space is unnecessary for the homogeneous sign inequality. -/
+def spinFactor (N : ℕ) : ℝ :=
+  ∑ s : SpinConfiguration N N, ‖spinSign s‖^2
+
+theorem spinFactor_pos (N : ℕ) : 0 < spinFactor N := spin_factor_positive N
+
+def realSpinLift {N : ℕ} (φ : Configuration N → ℝ) : WaveFunction N N :=
+  spinLift (fun x => (φ x : ℂ))
+
+theorem realSpinLift_density {N : ℕ} (φ : Configuration N → ℝ) (x : Configuration N) :
+    spinDensity (realSpinLift φ) x = (φ x)^2 * spinFactor N := by
+  unfold realSpinLift
+  rw [spinLift_density,Complex.norm_real,Real.norm_eq_abs,sq_abs]
+  rfl
+
+theorem realSpinLift_squaredL2Norm {N : ℕ} (φ : Configuration N → ℝ)
+    (hi : Integrable (fun x => (φ x)^2) volume) :
+    squaredL2Norm (realSpinLift φ) =
+      ENNReal.ofReal ((∫ x, (φ x)^2) * spinFactor N) := by
+  unfold squaredL2Norm
+  simp_rw [realSpinLift_density]
+  rw [← ofReal_integral_eq_lintegral_ofReal (hi.mul_const (spinFactor N))
+    (Filter.Eventually.of_forall (fun x => mul_nonneg (sq_nonneg _) (spinFactor_pos N).le)),
+    integral_mul_const]
+
+def realSpinCLM (N : ℕ) : ℝ →L[ℝ] (SpinConfiguration N N → ℂ) :=
+  (1 : ℝ →L[ℝ] ℝ).smulRight (fun s => spinSign s)
+
+theorem realSpinCLM_apply (N : ℕ) (t : ℝ) (s : SpinConfiguration N N) :
+    realSpinCLM N t s = (t : ℂ) * spinSign s := by
+  simp [realSpinCLM,Complex.real_smul]
+
+theorem realSpinLift_fderiv {N : ℕ} (φ : Configuration N → ℝ)
+    (hd : Differentiable ℝ φ) (x d : Configuration N) (s : SpinConfiguration N N) :
+    fderiv ℝ (realSpinLift φ) x d s = (fderiv ℝ φ x d : ℂ) * spinSign s := by
+  have he : realSpinLift φ = realSpinCLM N ∘ φ := by
+    funext y t
+    exact (realSpinCLM_apply N (φ y) t).symm
+  rw [he, ((realSpinCLM N).hasFDerivAt.comp x (hd x).hasFDerivAt).fderiv]
+  rw [ContinuousLinearMap.comp_apply,realSpinCLM_apply]
+
+/-- The official A=0 derivative norm is precisely the corresponding real
+    spatial derivative norm, times the fixed positive spin factor. -/
+theorem zero_covariantDerivative_density {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hd : Differentiable ℝ φ) (i : Fin N) (j : Fin 3) (x : Configuration N) :
+    spinDensity (covariantDerivative (fun _ => 0) i j ψ) x =
+      (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2 * spinFactor N := by
+  unfold spinDensity spinFactor covariantDerivative
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro s _
+  rw [hψ,realSpinLift_fderiv φ hd]
+  simp [norm_mul,mul_pow,Complex.norm_real,Real.norm_eq_abs,sq_abs]
+
+theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → ℝ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (d : Configuration N) :
+    Integrable (fun x => (fderiv ℝ φ x d)^2) volume := by
+  have h : Continuous (fun x => fderiv ℝ φ x d) := by
+    have hh := hs.continuous_fderiv (by simp)
+    fun_prop
+  have hc' := hc.fderiv_apply ℝ d
+  simpa only [pow_two] using (h.mul h).integrable_of_hasCompactSupport hc'.mul_right
+
+theorem zero_covariantDerivative_squaredL2Norm {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
+    (i : Fin N) (j : Fin 3) :
+    squaredL2Norm (covariantDerivative (fun _ => 0) i j ψ) =
+      ENNReal.ofReal ((∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2)
+        * spinFactor N) := by
+  unfold squaredL2Norm
+  simp_rw [zero_covariantDerivative_density ψ φ hψ (hs.differentiable (by simp))]
+  have hi := real_spatial_derivative_integrable φ hs hc
+    (Pi.single i (EuclideanSpace.single j 1))
+  rw [← ofReal_integral_eq_lintegral_ofReal (hi.mul_const (spinFactor N))
+    (Filter.Eventually.of_forall (fun x => mul_nonneg (sq_nonneg _) (spinFactor_pos N).le)),
+    integral_mul_const]
+
+theorem zero_magneticLaplacianForm_real {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ) (i : Fin N) :
+    magneticLaplacianForm (fun _ => 0) i ψ =
+      ENNReal.ofReal ((∑ j : Fin 3,
+        ∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2) * spinFactor N) := by
+  unfold magneticLaplacianForm
+  simp_rw [zero_covariantDerivative_squaredL2Norm ψ φ hψ hs hc]
+  rw [Finset.sum_mul,ENNReal.ofReal_sum_of_nonneg]
+  intro j _
+  exact mul_nonneg (integral_nonneg fun x => sq_nonneg _) (spinFactor_pos N).le
+
+/-- Finite and explicit upper bound for the actual official kinetic
+    functional on the real-spin-lift test wavefunction. -/
+theorem realSpinLift_kinetic_bound {N : ℕ} (ψ : TestWaveFunction N N)
+    (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
+    (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
+    (hn : (∫ x, (φ x)^2) = 1) :
+    (∀ i, magneticKineticEnergy (fun _ => 0) i ψ.1 < ⊤) ∧
+    (∑ i : Fin N, (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤
+      spinFactor N * (2 / Real.pi) * ((N : ℝ) + spatialGradientEnergy φ) := by
+  have hi : Integrable (fun x => (φ x)^2) volume := by
+    simpa only [pow_two] using
+      (hs.continuous.mul hs.continuous).integrable_of_hasCompactSupport hc.mul_right
+  have hnorm : squaredL2Norm ψ.1 = ENNReal.ofReal (spinFactor N) := by
+    rw [hψ,realSpinLift_squaredL2Norm φ hi,hn,one_mul]
+  let Q (i : Fin N) := ∑ j : Fin 3,
+        ∫ x, (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2
+  have hQnonneg (i : Fin N) : 0 ≤ Q i :=
+    Finset.sum_nonneg fun j _ => integral_nonneg fun x => sq_nonneg _
+  have hQ (i : Fin N) :
+      magneticLaplacianForm (fun _ => 0) i ψ = ENNReal.ofReal (Q i * spinFactor N) :=
+    zero_magneticLaplacianForm_real ψ φ hψ hs hc i
+  constructor
+  · intro i
+    apply magneticKineticEnergy_finite_of_form _ i ψ
+    · rw [hnorm]
+      exact ENNReal.ofReal_lt_top
+    · rw [hQ]
+      exact ENNReal.ofReal_lt_top
+  · have h (i : Fin N) :
+        (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal ≤
+          spinFactor N * (2 / Real.pi) * (1 + Q i) := by
+      have hb := magneticKineticEnergy_le_linear (fun _ => 0) i ψ
+      rw [hnorm,hQ i,← ENNReal.ofReal_add (spinFactor_pos N).le
+        (mul_nonneg (hQnonneg i) (spinFactor_pos N).le),
+        ← ENNReal.ofReal_mul (by positivity : 0 ≤ 2 / Real.pi)] at hb
+      have hreal := ENNReal.toReal_mono ENNReal.ofReal_ne_top hb
+      rw [ENNReal.toReal_ofReal (by positivity)] at hreal
+      linarith
+    apply (Finset.sum_le_sum fun i _ => h i).trans
+    unfold spatialGradientEnergy
+    change (∑ i : Fin N, spinFactor N * (2 / Real.pi) * (1 + Q i)) ≤
+      spinFactor N * (2 / Real.pi) * ((N : ℝ) + ∑ i : Fin N, Q i)
+    simp only [← Finset.mul_sum,Finset.sum_add_distrib,Finset.sum_const,Finset.card_univ,
+      Fintype.card_fin,nsmul_eq_mul,mul_one,le_refl]
+
+end PC000597
+
+#print axioms PC000597.realSpinLift_density
+#print axioms PC000597.realSpinLift_squaredL2Norm
+#print axioms PC000597.realSpinLift_fderiv
+#print axioms PC000597.zero_covariantDerivative_density
+#print axioms PC000597.real_spatial_derivative_integrable
+#print axioms PC000597.zero_covariantDerivative_squaredL2Norm
+#print axioms PC000597.zero_magneticLaplacianForm_real
+#print axioms PC000597.realSpinLift_kinetic_bound
