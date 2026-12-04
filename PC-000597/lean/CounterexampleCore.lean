@@ -5595,3 +5595,123 @@ theorem exists_negative_paired_background (α : ℝ) (hα : 0 < α) :
 end PC000597
 
 #print axioms PC000597.exists_negative_paired_background
+
+namespace PC000597
+
+def orbitalLaw (u : Position → ℝ) : Measure Position :=
+  volume.withDensity (fun x => ENNReal.ofReal ((u x)^2))
+
+theorem orbitalLaw_probability (u : Position → ℝ)
+    (hi : Integrable (fun x => (u x)^2) volume)
+    (hn : (∫ x, (u x)^2) = 1) :
+    IsProbabilityMeasure (orbitalLaw u) := by
+  constructor
+  unfold orbitalLaw
+  rw [withDensity_apply _ MeasurableSet.univ,setLIntegral_univ,
+    ← ofReal_integral_eq_lintegral_ofReal hi
+      (Filter.Eventually.of_forall fun x => sq_nonneg (u x)),hn,ENNReal.ofReal_one]
+
+instance orbitalLaw_nullSingleton (u : Position → ℝ) :
+    NullSingletonClass (orbitalLaw u) := by
+  unfold orbitalLaw
+  infer_instance
+
+theorem orbitalLaw_integral (u f : Position → ℝ) (hu : Continuous u) :
+    (∫ x, f x ∂orbitalLaw u) = ∫ x, (u x)^2*f x := by
+  unfold orbitalLaw
+  rw [integral_withDensity_eq_integral_toReal_smul (by fun_prop)
+    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)]
+  simp only [ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul]
+
+theorem orbitalLaw_integrable (u f : Position → ℝ) (hu : Continuous u)
+    (hi : Integrable (fun x => (u x)^2*f x) volume) :
+    Integrable f (orbitalLaw u) := by
+  unfold orbitalLaw
+  apply (integrable_withDensity_iff_integrable_smul' (by fun_prop)
+    (Filter.Eventually.of_forall fun _ => ENNReal.ofReal_lt_top)).2
+  simpa only [ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul] using hi
+
+theorem orbitalLaw_pair_integrable_integral (u : Position → ℝ)
+    (hu : Continuous u) (hc : HasCompactSupport u) :
+    Integrable coulombKernel ((orbitalLaw u).prod (orbitalLaw u)) ∧
+    (∫ z, coulombKernel z ∂((orbitalLaw u).prod (orbitalLaw u))) =
+      coulombBilinear (fun x => (u x)^2) (fun x => (u x)^2) := by
+  let f (x : Position) := ENNReal.ofReal ((u x)^2)
+  have hf : Measurable f := by dsimp [f]; fun_prop
+  have hff : Measurable (fun z : Position × Position => f z.1*f z.2) := by fun_prop
+  have hfin : ∀ᵐ z : Position × Position ∂(volume.prod volume), f z.1*f z.2 < ⊤ :=
+    Filter.Eventually.of_forall fun z => ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top
+  have hsq : HasCompactSupport (fun x => (u x)^2) := by
+    apply HasCompactSupport.intro hc
+    intro x hx
+    have hz : u x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  have hi := coulombBilinear_integrable (fun x => (u x)^2) (fun x => (u x)^2)
+    (hu.pow 2) (hu.pow 2) hsq hsq
+  change Integrable coulombKernel ((volume.withDensity f).prod (volume.withDensity f)) ∧ _
+  have hprod : (orbitalLaw u).prod (orbitalLaw u) =
+      (volume.prod volume).withDensity (fun z : Position × Position => f z.1*f z.2) :=
+    Measure.prod_withDensity hf hf
+  rw [← show orbitalLaw u = volume.withDensity f from rfl,hprod]
+  have he (z : Position × Position) :
+      (f z.1*f z.2).toReal • coulombKernel z =
+        coulombKernel z*((u z.1)^2*(u z.2)^2) := by
+    simp only [f,ENNReal.toReal_mul,ENNReal.toReal_ofReal (sq_nonneg _),smul_eq_mul]
+    ring
+  constructor
+  · apply (integrable_withDensity_iff_integrable_smul' hff hfin).2
+    simpa only [he] using hi
+  · rw [integral_withDensity_eq_integral_toReal_smul hff hfin]
+    simp only [he,coulombBilinear]
+
+theorem pointPotential_measurable (u : Position → ℝ) (hu : Continuous u) :
+    Measurable (condensatePotential u coulombKernel) := by
+  have h : Measurable (fun z : Position × Position =>
+      coulombKernel z*(u z.1*u z.1)) := by
+    unfold coulombKernel
+    fun_prop
+  exact h.stronglyMeasurable.integral_prod_left'.measurable
+
+/-- Averaging a point-nucleus potential against the normalized condensate
+    density reproduces the exact two-body orbital integral. -/
+theorem orbitalLaw_pointPotential (u : Position → ℝ)
+    (v : Position → ℝ) (hu : Continuous u) (hv : Continuous v)
+    (hcu : HasCompactSupport u) (hcv : HasCompactSupport v) :
+    Integrable (condensatePotential v coulombKernel) (orbitalLaw u) ∧
+    (∫ R, condensatePotential v coulombKernel R ∂orbitalLaw u) =
+      coulombBilinear (fun x => (u x)^2) (fun x => (v x)^2) := by
+  have hsu : HasCompactSupport (fun x => (u x)^2) := by
+    apply HasCompactSupport.intro hcu
+    intro x hx
+    simp [image_eq_zero_of_notMem_tsupport hx : u x = 0]
+  have hsv : HasCompactSupport (fun x => (v x)^2) := by
+    apply HasCompactSupport.intro hcv
+    intro x hx
+    simp [image_eq_zero_of_notMem_tsupport hx : v x = 0]
+  have hi := coulombBilinear_integrable (fun x => (v x)^2) (fun x => (u x)^2)
+    (hv.pow 2) (hu.pow 2) hsv hsu
+  let F (z : Position × Position) := coulombKernel z*((v z.1)^2*(u z.2)^2)
+  have hF : Integrable F (volume.prod volume) := hi
+  have he (y : Position) : (∫ x, F (x,y)) = (u y)^2 * condensatePotential v coulombKernel y := by
+    unfold F condensatePotential
+    simp_rw [pow_two]
+    calc
+      _ = ∫ x, (coulombKernel (x,y)*(v x*v x))*(u y*u y) := by
+        apply integral_congr_ae
+        filter_upwards [] with x
+        ring
+      _ = _ := by rw [integral_mul_const,mul_comm]
+  constructor
+  · apply orbitalLaw_integrable u _ hu
+    simpa only [he] using hF.integral_prod_right
+  · rw [orbitalLaw_integral u _ hu,← coulombBilinear_swap (fun x => (v x)^2) (fun x => (u x)^2)]
+    unfold coulombBilinear
+    change _ = ∫ z, F z ∂(volume.prod volume)
+    rw [integral_prod_symm F hi]
+    simp only [he]
+
+end PC000597
+
+#print axioms PC000597.orbitalLaw_probability
+#print axioms PC000597.orbitalLaw_pair_integrable_integral
+#print axioms PC000597.orbitalLaw_pointPotential
