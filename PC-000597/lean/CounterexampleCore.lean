@@ -4603,3 +4603,113 @@ end PC000597
 #print axioms PC000597.linearTensor_head_derivative
 #print axioms PC000597.symmetric_directional_derivative
 #print axioms PC000597.symmetric_derivative_integral
+
+namespace PC000597
+
+/-- The Coulomb bilinear form with the exact singular kernel. -/
+def coulombBilinear (f g : Position → ℝ) : ℝ :=
+  ∫ z : Position × Position, coulombKernel z * (f z.1 * g z.2) ∂(volume.prod volume)
+
+theorem coulombBilinear_integrable (f g : Position → ℝ)
+    (hf : Continuous f) (hg : Continuous g)
+    (hfc : HasCompactSupport f) (hgc : HasCompactSupport g) :
+    Integrable (fun z : Position × Position => coulombKernel z * (f z.1 * g z.2))
+      (volume.prod volume) := by
+  let F (z : Position × Position) := f z.1 * g z.2
+  have hc : Continuous F := by dsimp [F]; fun_prop
+  have hs : HasCompactSupport F := by
+    apply HasCompactSupport.intro (hfc.prod hgc)
+    intro z hz
+    by_cases h₁ : z.1 ∈ tsupport f
+    · have h₂ : z.2 ∉ tsupport g := fun hh => hz ⟨h₁,hh⟩
+      have hg0 : g z.2 = 0 := image_eq_zero_of_notMem_tsupport h₂
+      simp [F,hg0]
+    · have hf0 : f z.1 = 0 := image_eq_zero_of_notMem_tsupport h₁
+      simp [F,hf0]
+  simpa only [smul_eq_mul,F,coulombKernel] using
+    coulomb_pair_locallyIntegrable.integrable_smul_right_of_hasCompactSupport hc hs
+
+/-- An affine dilation of both spatial arguments gives the exact inverse
+    sixth-power volume Jacobian. The shift is common to both coordinates. -/
+theorem integral_pair_affine_dilation (F : Position × Position → ℝ)
+    (c : Position) (L : ℝ) (hL : 0 < L) :
+    (∫ z : Position × Position, F (L • (z.1-c),L • (z.2-c)) ∂(volume.prod volume)) =
+      (L^6)⁻¹ * ∫ z : Position × Position, F z ∂(volume.prod volume) := by
+  let G (z : Position × Position) := F (L • z)
+  change (∫ z : Position × Position, G (z-(c,c))) =
+    (L^6)⁻¹ * ∫ z : Position × Position, F z
+  rw [integral_sub_right_eq_self]
+  have h := Measure.integral_comp_smul_of_nonneg
+    (volume : Measure (Position × Position)) F L (hR := hL.le)
+  change (∫ z : Position × Position, F (L • z)) = _
+  have hdim : Module.finrank ℝ (Position × Position) = 6 := by
+    simp [Position,Module.finrank_prod]
+  simpa only [hdim,smul_eq_mul] using h
+
+theorem integral_position_affine_dilation (f : Position → ℝ)
+    (c : Position) (L : ℝ) (hL : 0 < L) :
+    (∫ x : Position, f (L • (x-c))) = (L^3)⁻¹ * ∫ x : Position, f x := by
+  let G (x : Position) := f (L • x)
+  change (∫ x : Position, G (x-c)) = _
+  rw [integral_sub_right_eq_self]
+  have h := Measure.integral_comp_smul_of_nonneg
+    (volume : Measure Position) f L (hR := hL.le)
+  have hdim : Module.finrank ℝ Position = 3 := by simp [Position]
+  simpa only [G,hdim,smul_eq_mul] using h
+
+/-- L²-preserving rescaling of a localized real orbital. -/
+def scaledOrbital (v : Position → ℝ) (c : Position) (L : ℝ) : Position → ℝ :=
+  (fun x => (L * Real.sqrt L) * v (L • (x-c)))
+
+theorem scaledOrbital_norm (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) (hv : (∫ x, (v x)^2) = 1) :
+    (∫ x, (scaledOrbital v c L x)^2) = 1 := by
+  unfold scaledOrbital
+  simp_rw [mul_pow]
+  rw [integral_const_mul,integral_position_affine_dilation _ c L hL,hv]
+  rw [mul_pow,Real.sq_sqrt hL.le]
+  field_simp [ne_of_gt hL]
+
+theorem scaledOrbital_zero_mean (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) (hv : (∫ x, v x) = 0) :
+    (∫ x, scaledOrbital v c L x) = 0 := by
+  unfold scaledOrbital
+  rw [integral_const_mul,integral_position_affine_dilation v c L hL,hv]
+  simp
+
+theorem scaledOrbital_coulomb (v : Position → ℝ) (c : Position) (L : ℝ)
+    (hL : 0 < L) :
+    coulombBilinear (scaledOrbital v c L) (scaledOrbital v c L) =
+      (L^2)⁻¹ * coulombBilinear v v := by
+  let F (z : Position × Position) := coulombKernel z * (v z.1 * v z.2)
+  have he (z : Position × Position) :
+      coulombKernel z * (scaledOrbital v c L z.1 * scaledOrbital v c L z.2) =
+        L^4 * F (L • (z.1-c), L • (z.2-c)) := by
+    unfold F coulombKernel scaledOrbital
+    change ‖z.1-z.2‖⁻¹ *
+        ((L * Real.sqrt L) * v (L • (z.1-c)) *
+          ((L * Real.sqrt L) * v (L • (z.2-c)))) = _
+    rw [← smul_sub,sub_sub_sub_cancel_right,norm_smul,Real.norm_of_nonneg hL.le,mul_inv_rev]
+    have hs : Real.sqrt L * Real.sqrt L = L := by nlinarith [Real.sq_sqrt hL.le]
+    have hmul : (L * Real.sqrt L) * (L * Real.sqrt L) = L^3 := by
+      calc
+        _ = L^2 * (Real.sqrt L * Real.sqrt L) := by ring
+        _ = _ := by rw [hs]; ring
+    calc
+      _ = (L^3 * ‖z.1-z.2‖⁻¹) *
+          (v (L • (z.1-c)) * v (L • (z.2-c))) := by rw [← hmul]; ring
+      _ = _ := by field_simp [ne_of_gt hL]; ring
+  unfold coulombBilinear
+  simp_rw [he]
+  rw [integral_const_mul,integral_pair_affine_dilation F c L hL]
+  change L^4 * ((L^6)⁻¹ * coulombBilinear v v) = _
+  field_simp [ne_of_gt hL] <;> ring
+
+end PC000597
+
+#print axioms PC000597.coulombBilinear_integrable
+#print axioms PC000597.integral_pair_affine_dilation
+#print axioms PC000597.integral_position_affine_dilation
+#print axioms PC000597.scaledOrbital_norm
+#print axioms PC000597.scaledOrbital_zero_mean
+#print axioms PC000597.scaledOrbital_coulomb
