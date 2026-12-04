@@ -22,7 +22,7 @@ jobs:
           lint: 'false'
           use-mathlib-cache: 'true'
           axiom-audit: 'true'
-          axiom-audit-root: PC000597
+          axiom-audit-root: CounterexampleCore
           axiom-audit-allow: propext,Classical.choice,Quot.sound
       - name: Print exact stage theorem dependencies
         working-directory: PC-000597/lean
