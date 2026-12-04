@@ -3073,3 +3073,328 @@ end PC000597
 #print axioms PC000597.twoBodyOrbitalMatrix_reverse
 #print axioms PC000597.twoBodyOrbitalMatrix_coordinate_swap
 #print axioms PC000597.twoBodyOrbitalMatrix_pair_exchange
+namespace PC000597
+
+
+def pairedWeightedMatrix (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (r s t w : Option (Fin K)) : ℝ :=
+  pairedPairScaled N K a r s t w * twoBodyOrbitalMatrix u W r s t w
+
+def pairedTwoBodyScaledSum (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  ∑ r : Option (Fin K), ∑ s : Option (Fin K), ∑ t : Option (Fin K),
+    ∑ w : Option (Fin K), pairedWeightedMatrix N K a u W r s t w
+
+def pairedExcitedOnlySum (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  ∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, ∑ m : Fin K,
+    pairedWeightedMatrix N K a u W (some j) (some k) (some l) (some m)
+
+
+/-- Exact 0001 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none none (some j)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a none (some j) none none,
+    pairedPairScaled_swap_left N K a (some j) none none none hN]
+  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+
+/-- Exact 0010 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none (some j) none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a (some j) none none none]
+  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+
+/-- Exact 0011 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none none (some j) (some k)) =
+    ∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_reverse N K a (some j) (some j) none none]
+    rw [pairedPairScaled_pair N K a j hN]
+    rw [twoBodyOrbitalMatrix_reverse u W (some j) (some j) none none,
+      twoBodyOrbitalMatrix_pair_exchange u W none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_reverse N K a (some j) (some k) none none]
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 0100 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none (some j) none none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_swap_left N K a (some j) none none none hN]
+  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+
+/-- Exact 0101 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) none (some k)) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rfl
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 0110 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) none) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_right N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rfl
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 0111 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_0111 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_three_excited N K a j k l hN, mul_zero]
+
+/-- Exact 1000 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1000 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W (some j) none none none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+
+/-- Exact 1001 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none none (some k)) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rw [twoBodyOrbitalMatrix_reverse u W none (some j) (some j) none]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 1010 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) none) =
+    ∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) (some j) none hN,
+      pairedPairScaled_swap_right N K a none (some j) none (some j) hN]
+    rw [pairedPairScaled_diagonal N K a none (some j) hN]
+    rw [twoBodyOrbitalMatrix_coordinate_swap u W hW none (some j) none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_swap_left N K a none (some j) (some k) none hN,
+      pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 1011 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_swap_left N K a none (some j) (some k) (some l) hN]
+  rw [pairedPairScaled_three_excited N K a j k l hN, mul_zero]
+
+/-- Exact 1100 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none none) =
+    ∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+  classical
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [Finset.sum_eq_single j]
+  · unfold pairedWeightedMatrix
+    rw [pairedPairScaled_pair N K a j hN]
+    rw [twoBodyOrbitalMatrix_pair_exchange u W none (some j)]
+  · intro k _ hk
+    unfold pairedWeightedMatrix
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+  · simp
+
+/-- Exact 1101 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none (some l)) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a none (some l) (some j) (some k)]
+  rw [pairedPairScaled_three_excited N K a l j k hN, mul_zero]
+
+/-- Exact 1110 channel (1 denotes an excited orbital). -/
+theorem pairedWeightedMatrix_sum_1110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ)
+    (hN : 2*K ≤ N+2) :
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) none) =
+    0 := by
+  classical
+  apply Finset.sum_eq_zero
+  intro j _
+  apply Finset.sum_eq_zero
+  intro k _
+  apply Finset.sum_eq_zero
+  intro l _
+  unfold pairedWeightedMatrix
+  rw [pairedPairScaled_reverse N K a (some l) none (some j) (some k),
+    pairedPairScaled_swap_left N K a none (some l) (some j) (some k) hN]
+  rw [pairedPairScaled_three_excited N K a l j k hN, mul_zero]
+
+/-- All sixteen patterns in the exact four-orbital sum. -/
+theorem pairedTwoBodyScaledSum_split (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
+    (W : Position × Position → ℝ) :
+    pairedTwoBodyScaledSum N K a u W =
+    (pairedWeightedMatrix N K a u W none none none none) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none none (some j)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none none (some j) none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none none (some j) (some k)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W none (some j) none none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) none (some k)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W none (some j) (some k) (some l)) +
+    (∑ j : Fin K, pairedWeightedMatrix N K a u W (some j) none none none) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none none (some k)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) none (some k) (some l)) +
+    (∑ j : Fin K, ∑ k : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) none (some l)) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) none) +
+    (∑ j : Fin K, ∑ k : Fin K, ∑ l : Fin K, ∑ m : Fin K, pairedWeightedMatrix N K a u W (some j) (some k) (some l) (some m)) := by
+  unfold pairedTwoBodyScaledSum
+  simp only [Fintype.sum_option, Finset.sum_add_distrib]
+  ring
+
+/-- Exact finite-N decomposition into condensate, direct, exchange,
+    pair excitation, and purely excited interaction terms. -/
+theorem pairedTwoBodyScaledSum_decomposition (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    pairedTwoBodyScaledSum N K a u W =
+      pairedDiagonalSum (N+2) K a none none * twoBodyOrbitalMatrix u W none none none none +
+      2 * (∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) +
+      2 * (∑ j : Fin K, pairedDiagonalSum (N+2) K a none (some j) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      2 * (∑ j : Fin K, pairedExcitationSum (N+2) K a j *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      pairedExcitedOnlySum N K a u W := by
+  rw [pairedTwoBodyScaledSum_split]
+  rw [pairedWeightedMatrix_sum_0001 N K a u W hN,
+    pairedWeightedMatrix_sum_0010 N K a u W hN,
+    pairedWeightedMatrix_sum_0011 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0100 N K a u W hN,
+    pairedWeightedMatrix_sum_0101 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0110 N K a u W hW hN,
+    pairedWeightedMatrix_sum_0111 N K a u W hN,
+    pairedWeightedMatrix_sum_1000 N K a u W hN,
+    pairedWeightedMatrix_sum_1001 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1010 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1011 N K a u W hN,
+    pairedWeightedMatrix_sum_1100 N K a u W hW hN,
+    pairedWeightedMatrix_sum_1101 N K a u W hN,
+    pairedWeightedMatrix_sum_1110 N K a u W hN]
+  unfold pairedWeightedMatrix pairedExcitedOnlySum
+  rw [pairedPairScaled_diagonal N K a none none hN]
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairedTwoBodyScaledSum_split
+#print axioms PC000597.pairedTwoBodyScaledSum_decomposition
