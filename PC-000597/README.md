@@ -1,10 +1,10 @@
-# PC-000597 — A proposed counterexample to spin-multiplicity-independent relativistic Coulomb stability
+# PC-000597 — A Lean-verified counterexample to spin-multiplicity-independent relativistic Coulomb stability
 
-**Public working proof — 2026-12-04.** AI-assisted mathematical investigation published by the repository owner. Independent expert review and Lean formal verification remain pending.
+**Public working proof — 2026-12-04.** AI-assisted mathematical investigation published by the repository owner. The unconditional negative resolution has passed independent Lean CI. Independent expert review and official acceptance remain pending.
 
 ## Result
 
-For every positive coupling alpha and every positive mixed-condition constant c, the proof constructs a finite nonmagnetic Coulomb system with q=N, equal positive nuclear charges Z=N/M, distinct nuclear positions, and a normalized smooth compactly supported antisymmetric wave function of strictly negative energy. The constraints alpha Z <= 2/pi and q alpha (pi alpha Z/2)^2 < c hold simultaneously. If correct, this negates the universal stability conjecture exactly as stated.
+For every positive coupling alpha and every positive mixed-condition constant c, the proof constructs a finite nonmagnetic Coulomb system with q=N, equal positive nuclear charges Z=N/M, distinct nuclear positions, and a normalized smooth compactly supported antisymmetric wave function of strictly negative energy. The constraints alpha Z <= 2/pi and q alpha (pi alpha Z/2)^2 < c hold simultaneously. The formal theorem negates the supplied universal stability proposition.
 
 - [Complete mathematical proof](PROOF.md)
 - [Audit and limitations](AUDIT.md)
@@ -13,6 +13,6 @@ For every positive coupling alpha and every positive mixed-condition constant c,
 
 ## Verification status
 
-The mathematical argument is presented for review; no Lean checker success, L3/L4 status, or official acceptance is claimed. The supplied official checker targets an affirmative theorem rather than its negation. The intended formal target is the negation of the unchanged official proposition. The bounded novelty search does not establish absolute priority.
+The unconditional theorem `pc597_refutation : ¬ StabilityClaim` passed `lake build` and independent `#print axioms` at [verified commit 1c830cc7bb17](https://github.com/youn34756-ship-it/PC-289-F12/tree/1c830cc7bb173aecaaee298b634547a5bc6825a5/PC-000597/lean). [Successful CI run 47337993655](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47337993655) audited 502 declarations and printed 244 dependency checks. The final theorem uses only `propext`, `Classical.choice` and `Quot.sound`. See [LEAN_STATUS.md](LEAN_STATUS.md) for reproduction and scope. The supplied official checker targets the affirmative theorem rather than its negation; no official L3/L4 status or acceptance is claimed. The bounded novelty search does not establish absolute priority.
 
 The construction uses arbitrarily small positive real nuclear charges, expressly allowed by the original question; it does not assert instability for physical integer nuclear charges or fixed spin multiplicity.
