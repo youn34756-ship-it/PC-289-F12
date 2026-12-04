@@ -5653,7 +5653,7 @@ theorem orbitalLaw_pair_integrable_integral (u : Position → ℝ)
   change Integrable coulombKernel ((volume.withDensity f).prod (volume.withDensity f)) ∧ _
   have hprod : (orbitalLaw u).prod (orbitalLaw u) =
       (volume.prod volume).withDensity (fun z : Position × Position => f z.1*f z.2) :=
-    Measure.prod_withDensity hf hf
+    prod_withDensity hf hf
   rw [← show orbitalLaw u = volume.withDensity f from rfl,hprod]
   have he (z : Position × Position) :
       (f z.1*f z.2).toReal • coulombKernel z =
@@ -5685,11 +5685,13 @@ theorem orbitalLaw_pointPotential (u : Position → ℝ)
   have hsu : HasCompactSupport (fun x => (u x)^2) := by
     apply HasCompactSupport.intro hcu
     intro x hx
-    simp [image_eq_zero_of_notMem_tsupport hx : u x = 0]
+    have hz : u x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
   have hsv : HasCompactSupport (fun x => (v x)^2) := by
     apply HasCompactSupport.intro hcv
     intro x hx
-    simp [image_eq_zero_of_notMem_tsupport hx : v x = 0]
+    have hz : v x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
   have hi := coulombBilinear_integrable (fun x => (v x)^2) (fun x => (u x)^2)
     (hv.pow 2) (hu.pow 2) hsv hsu
   let F (z : Position × Position) := coulombKernel z*((v z.1)^2*(u z.2)^2)
