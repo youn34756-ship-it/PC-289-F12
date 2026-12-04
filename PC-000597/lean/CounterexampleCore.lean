@@ -2764,3 +2764,148 @@ end PC000597
 #print axioms PC000597.coulomb_shift_locallyIntegrable
 #print axioms PC000597.coulomb_pair_locallyIntegrable
 #print axioms PC000597.coulomb_orbital_integrable
+
+namespace PC000597
+
+/-- Total number of particles after removing an occupied slot. -/
+theorem removeOccupation_total {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (hr : 0 < n r) :
+    (∑ s, removeOccupation n r s) + 1 = ∑ s, n s := by
+  classical
+  have he (s : ι) : removeOccupation n r s +
+      (if r = s then 1 else 0) = n s := by
+    unfold removeOccupation
+    by_cases hs : r = s
+    · subst s
+      simp only [if_true]
+      omega
+    · simp [hs]
+  have h := Finset.sum_congr (s := (Finset.univ : Finset ι)) rfl
+    (fun s _ => he s)
+  rw [Finset.sum_add_distrib] at h
+  have hone : (∑ s : ι, if r = s then (1 : ℕ) else 0) = 1 := by
+    rw [Finset.sum_eq_single r]
+    · simp
+    · intro s _ hs
+      simp [Ne.symm hs]
+    · simp
+  rwa [hone] at h
+
+theorem sum_pairCount {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (n : ι → ℕ) (r : ι) (N : ℕ) (hn : ∑ s, n s = N+1) :
+    (∑ s, pairCount n r s) = (n r : ℝ) * (N : ℝ) := by
+  unfold pairCount
+  rw [← Finset.mul_sum]
+  by_cases hr : 0 < n r
+  · have h := removeOccupation_total n r hr
+    rw [hn] at h
+    have hN : ∑ s, removeOccupation n r s = N := by omega
+    have hR : (∑ s, (removeOccupation n r s : ℝ)) = (N : ℝ) := by exact_mod_cast hN
+    rw [hR]
+  · have hz : n r = 0 := by omega
+    simp [hz]
+
+/-- Actual single-coordinate reduced matrix coefficient. -/
+def singleReducedCoefficient {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+1) → ι) → ℝ) (r t : ι) : ℝ :=
+  ∑ b : Fin N → ι, c (Fin.cons r b) * d (Fin.cons t b)
+
+theorem singleReducedCoefficient_from_pair {N : ℕ} {ι : Type*} [Fintype ι]
+    (c d : (Fin (N+2) → ι) → ℝ) (r t : ι) :
+    singleReducedCoefficient (N := N+1) c d r t =
+      ∑ s : ι, pairReducedCoefficient (N := N) c d r s t s := by
+  classical
+  unfold singleReducedCoefficient
+  let f (b : Fin (N+1) → ι) := c (Fin.cons r b) * d (Fin.cons t b)
+  change (∑ b, f b) = _
+  rw [← Equiv.sum_comp (Fin.consEquiv (fun _ : Fin (N+1) => ι)) f,
+    Fintype.sum_prod_type]
+  rfl
+
+def pairedSingleMean (N K : ℕ) (a : ℝ) (r : Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * (pairedOccupation N K S r : ℝ)
+
+/-- Diagonal one-body coefficient is exactly the mean occupation. -/
+theorem pairedSingle_diagonal (N K : ℕ) (a : ℝ) (r : Option (Fin K))
+    (hN : 2*K ≤ N+2) :
+    ((N+2 : ℕ) : ℝ) *
+      singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r r =
+      pairedSingleMean (N+2) K a r := by
+  classical
+  have h : ((N+1 : ℕ) : ℝ) *
+      (((N+2 : ℕ) : ℝ) *
+        singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+          (pairedCoeff (N+2) K a) r r) =
+        ((N+1 : ℕ) : ℝ) * pairedSingleMean (N+2) K a r := by
+    rw [singleReducedCoefficient_from_pair, ← mul_assoc, mul_comm ((N+1 : ℕ) : ℝ),
+      Finset.mul_sum]
+    simp_rw [pairedCoeff_diagonal N K a r _ hN, pairedDiagonalSum]
+    rw [Finset.sum_comm]
+    unfold pairedSingleMean
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    rw [← Finset.mul_sum, sum_pairCount _ _ (N+1)
+      (pairedOccupation_total (N+2) K S hN)]
+    ring
+  exact mul_left_cancel₀ (by positivity : ((N+1 : ℕ) : ℝ) ≠ 0) h
+
+/-- Single-particle off-diagonal transitions change an excited-mode
+    parity, and hence vanish in the actual paired state. -/
+theorem pairedSingle_offdiagonal (N K : ℕ) (a : ℝ)
+    (r t : Option (Fin K)) (hrt : r ≠ t) (hN : 2*K ≤ N+2) :
+    singleReducedCoefficient (N := N+1) (pairedCoeff (N+2) K a)
+      (pairedCoeff (N+2) K a) r t = 0 := by
+  classical
+  rw [singleReducedCoefficient_from_pair]
+  apply Finset.sum_eq_zero
+  intro s _
+  cases r with
+  | none =>
+    cases t with
+    | none => exact False.elim (hrt rfl)
+    | some j =>
+      apply pairedCoeff_parity_zero N K a none s (some j) s j hN
+      by_cases hs : s = some j <;> simp [hs]
+  | some j =>
+    apply pairedCoeff_parity_zero N K a (some j) s t s j hN
+    have ht : t ≠ some j := Ne.symm hrt
+    by_cases hs : s = some j <;> simp [hs,ht]
+
+theorem pairedSingleMean_excited (N K : ℕ) (a : ℝ) (j : Fin K) :
+    pairedSingleMean N K a (some j) = 2*a^2/(1+a^2) :=
+  pairedOccupation_mean a j
+
+theorem pairedSingleMean_total (N K : ℕ) (a : ℝ) (hN : 2*K ≤ N) :
+    (∑ r, pairedSingleMean N K a r) = (N : ℝ) := by
+  classical
+  unfold pairedSingleMean
+  rw [Finset.sum_comm]
+  simp_rw [← Finset.mul_sum]
+  have h (S : Finset (Fin K)) :
+      (∑ r, (pairedOccupation N K S r : ℝ)) = (N : ℝ) := by
+    exact_mod_cast pairedOccupation_total N K S hN
+  simp_rw [h]
+  rw [← Finset.sum_mul, pairedAmplitude_normalized, one_mul]
+
+theorem pairedSingleMean_condensate (N K : ℕ) (a : ℝ) (hN : 2*K ≤ N) :
+    pairedSingleMean N K a none = (N : ℝ) -
+      (K : ℝ)*(2*a^2/(1+a^2)) := by
+  have h := pairedSingleMean_total N K a hN
+  rw [Fintype.sum_option] at h
+  simp_rw [pairedSingleMean_excited] at h
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul] at h
+  linarith
+
+end PC000597
+
+#print axioms PC000597.removeOccupation_total
+#print axioms PC000597.sum_pairCount
+#print axioms PC000597.singleReducedCoefficient_from_pair
+#print axioms PC000597.pairedSingle_diagonal
+#print axioms PC000597.pairedSingle_offdiagonal
+#print axioms PC000597.pairedSingleMean_excited
+#print axioms PC000597.pairedSingleMean_total
+#print axioms PC000597.pairedSingleMean_condensate
