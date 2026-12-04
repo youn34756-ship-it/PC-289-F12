@@ -4874,7 +4874,13 @@ theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → �
     have hh := hs.continuous_fderiv (by simp)
     fun_prop
   have hc' := hc.fderiv_apply ℝ d
-  simpa only [pow_two, Pi.mul_apply] using (h.mul h).integrable_of_hasCompactSupport hc'.mul_right
+  have hh : Continuous (fun x => (fderiv ℝ φ x d)^2) := h.pow 2
+  have hh' : HasCompactSupport (fun x => (fderiv ℝ φ x d)^2) := by
+    apply HasCompactSupport.intro hc'
+    intro x hx
+    have hz : fderiv ℝ φ x d = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
+  exact hh.integrable_of_hasCompactSupport hh'
 
 theorem zero_covariantDerivative_squaredL2Norm {N : ℕ} (ψ : TestWaveFunction N N)
     (φ : Configuration N → ℝ) (hψ : ψ.1 = realSpinLift φ)
@@ -4913,8 +4919,12 @@ theorem realSpinLift_kinetic_bound {N : ℕ} (ψ : TestWaveFunction N N)
     (∑ i : Fin N, (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤
       spinFactor N * (2 / Real.pi) * ((N : ℝ) + spatialGradientEnergy φ) := by
   have hi : Integrable (fun x => (φ x)^2) volume := by
-    simpa only [pow_two, Pi.mul_apply] using
-      (hs.continuous.mul hs.continuous).integrable_of_hasCompactSupport hc.mul_right
+    have hsq : HasCompactSupport (fun x => (φ x)^2) := by
+      apply HasCompactSupport.intro hc
+      intro x hx
+      have hz : φ x = 0 := image_eq_zero_of_notMem_tsupport hx
+      simp [hz]
+    exact (hs.continuous.pow 2).integrable_of_hasCompactSupport hsq
   have hnorm : squaredL2Norm ψ.1 = ENNReal.ofReal (spinFactor N) := by
     rw [hψ,realSpinLift_squaredL2Norm φ hi,hn,one_mul]
   let Q (i : Fin N) := ∑ j : Fin 3,
@@ -4984,9 +4994,9 @@ theorem coulombBilinear_swap (f g : Position → ℝ) :
   rw [← integral_prod_swap]
   apply integral_congr_ae
   filter_upwards [] with z
-  change coulombKernel z * (f z.1 * g z.2) =
-    coulombKernel z.swap * (g z.2 * f z.1)
-  rw [coulombKernel_swap,mul_comm (g z.2)]
+  change coulombKernel z.swap * (f z.2 * g z.1) =
+    coulombKernel z * (g z.1 * f z.2)
+  rw [coulombKernel_swap,mul_comm (f z.2)]
 
 /-- A positive unit-mass bump supported in a ball has Coulomb self-energy
     at least the inverse of the ball diameter. The diagonal is null. -/
@@ -4995,7 +5005,7 @@ theorem coulombBilinear_self_lower (f : Position → ℝ) (c : Position) (r : �
     (hn : ∀ x, 0 ≤ f x) (hm : (∫ x, f x) = 1)
     (hz : ∀ x, r ≤ dist x c → f x = 0) :
     (2*r)⁻¹ ≤ coulombBilinear f f := by
-  have hi := hf.integrable_of_hasCompactSupport hc
+  have hi : Integrable f volume := hf.integrable_of_hasCompactSupport hc
   have hprod : Integrable (fun z : Position × Position => f z.1 * f z.2)
       (volume.prod volume) := hi.mul_prod hi
   have hlow : (∫ z : Position × Position,
@@ -5030,8 +5040,8 @@ theorem coulombBilinear_cross_upper (f g : Position → ℝ) (c d : Position) (r
     (hfz : ∀ x, r ≤ dist x c → f x = 0)
     (hgz : ∀ x, r ≤ dist x d → g x = 0) :
     coulombBilinear f g ≤ (dist c d-2*r)⁻¹ := by
-  have hi := hf.integrable_of_hasCompactSupport hfc
-  have hj := hg.integrable_of_hasCompactSupport hgc
+  have hi : Integrable f volume := hf.integrable_of_hasCompactSupport hfc
+  have hj : Integrable g volume := hg.integrable_of_hasCompactSupport hgc
   have hprod : Integrable (fun z : Position × Position => f z.1 * g z.2)
       (volume.prod volume) := hi.mul_prod hj
   have hup : (∫ z : Position × Position,
@@ -5064,16 +5074,17 @@ theorem coulombBilinear_sub_self (f g : Position → ℝ)
   let G (z : Position × Position) := coulombKernel z * (g z.1 * g z.2)
   let H (z : Position × Position) := coulombKernel z * (f z.1 * g z.2)
   let I (z : Position × Position) := coulombKernel z * (g z.1 * f z.2)
-  have hF := coulombBilinear_integrable f f hf hf hfc hfc
-  have hG := coulombBilinear_integrable g g hg hg hgc hgc
-  have hH := coulombBilinear_integrable f g hf hg hfc hgc
-  have hI := coulombBilinear_integrable g f hg hf hgc hfc
+  have hF : Integrable F (volume.prod volume) := coulombBilinear_integrable f f hf hf hfc hfc
+  have hG : Integrable G (volume.prod volume) := coulombBilinear_integrable g g hg hg hgc hgc
+  have hH : Integrable H (volume.prod volume) := coulombBilinear_integrable f g hf hg hfc hgc
+  have hI : Integrable I (volume.prod volume) := coulombBilinear_integrable g f hg hf hgc hfc
   have he (z : Position × Position) :
       coulombKernel z * ((f z.1-g z.1)*(f z.2-g z.2)) =
         F z+G z-H z-I z := by dsimp [F,G,H,I]; ring
   unfold coulombBilinear
   simp_rw [he]
-  rw [integral_sub ((hF.add hG).sub hH) hI,integral_sub (hF.add hG) hH,integral_add hF hG]
+  change (∫ z, (((F+G)-H)-I) z ∂(volume.prod volume)) = _
+  rw [integral_sub' ((hF.add hG).sub hH) hI,integral_sub' (hF.add hG) hH,integral_add' hF hG]
   change coulombBilinear f f + coulombBilinear g g -
     coulombBilinear f g - coulombBilinear g f = _
   rw [← coulombBilinear_swap f g]
@@ -5095,7 +5106,12 @@ theorem integral_sq_pos_of_nonzero (f : Position → ℝ)
     0 < ∫ y, (f y)^2 := by
   have hs : Continuous (fun y => (f y)^2) := hf.pow 2
   have hi : Integrable (fun y => (f y)^2) volume := by
-    simpa only [pow_two] using (hf.mul hf).integrable_of_hasCompactSupport hc.mul_right
+    have hsq : HasCompactSupport (fun y => (f y)^2) := by
+      apply HasCompactSupport.intro hc
+      intro y hy
+      have hz : f y = 0 := image_eq_zero_of_notMem_tsupport hy
+      simp [hz]
+    exact hs.integrable_of_hasCompactSupport hsq
   apply (integral_pos_iff_support_of_nonneg (fun y => sq_nonneg (f y)) hi).2
   have hopen : IsOpen (Function.support (fun y => (f y)^2)) :=
     hs.isOpen_support
@@ -5160,7 +5176,12 @@ theorem localized_zero_mean_orbital :
   have hnorm := integral_sq_pos_of_nonzero w hs.continuous hc 0 hw0
   let b := (Real.sqrt (∫ x, (w x)^2))⁻¹
   have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hnorm)
-  refine ⟨fun x => b*w x,hs.const_mul _,hc.const_mul _,?_,?_,?_,?_⟩
+  refine ⟨fun x => b*w x,?_,?_,?_,?_,?_,?_⟩
+  · exact contDiff_const.mul hs
+  · apply HasCompactSupport.intro hc
+    intro x hx
+    have hz : w x = 0 := image_eq_zero_of_notMem_tsupport hx
+    simp [hz]
   · intro x hx
     have h0 : (1/8 : ℝ) ≤ dist x 0 := by rw [dist_zero_right]; linarith
     have h1 : (1/8 : ℝ) ≤ dist x e := by
@@ -5204,13 +5225,15 @@ theorem normalized_plateau_orbital :
     (by rw [hB0]; norm_num)
   let b := (Real.sqrt (∫ x : Position, (B x)^2))⁻¹
   have hb : 0 < b := inv_pos.mpr (Real.sqrt_pos.mpr hn)
-  refine ⟨fun x => b*B x,b,hb,B.contDiff.const_mul _,?_,?_,?_⟩
+  refine ⟨fun x => b*B x,b,hb,contDiff_const.mul B.contDiff,?_,?_,?_⟩
   · intro x hx
     have h : B.rOut ≤ dist x 0 := by simpa [B,dist_zero_right] using hx
+    change b * B x = 0
     rw [B.zero_of_le_dist h,mul_zero]
   · intro x hx
     have h : x ∈ Metric.closedBall (0 : Position) B.rIn := by
       simpa [B,Metric.mem_closedBall,dist_zero_right] using hx
+    change b * B x = b
     rw [B.one_of_mem_closedBall h,mul_one]
   · simp_rw [mul_pow]
     rw [integral_const_mul]
