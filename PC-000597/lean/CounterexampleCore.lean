@@ -2483,3 +2483,172 @@ end PC000597
 #print axioms PC000597.condensate_pair_factor_tendsto
 #print axioms PC000597.pairedExcitationSum_tendsto
 #print axioms PC000597.pairedCoeff_pair_excitation_tendsto
+
+namespace PC000597
+
+theorem pairRemainder_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairRemainder n r s = pairRemainder n s r := by
+  funext j
+  simp only [pairRemainder,removeOccupation,Nat.sub_sub]
+  rw [Nat.add_comm]
+
+theorem pairCount_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairCount n r s = pairCount n s r := by
+  by_cases h : r = s
+  · subst s
+    rfl
+  · simp [pairCount,removeOccupation,h,Ne.symm h,mul_comm]
+
+theorem pairValid_swap {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    pairValid n r s ↔ pairValid n s r := by
+  by_cases h : r = s
+  · subst s
+    rfl
+  · simp [pairValid,removeOccupation,h,Ne.symm h,and_comm]
+
+theorem pairCount_nonneg {ι : Type*} [DecidableEq ι] (n : ι → ℕ) (r s : ι) :
+    0 ≤ pairCount n r s := by unfold pairCount; positivity
+
+theorem pairCount_zero_of_invalid {ι : Type*} [DecidableEq ι]
+    (n : ι → ℕ) (r s : ι) (h : ¬pairValid n r s) :
+    pairCount n r s = 0 := by
+  unfold pairValid at h
+  unfold pairCount
+  by_cases hr : 0 < n r
+  · have hs : removeOccupation n r s = 0 := by
+      by_contra hh
+      exact h ⟨hr, Nat.pos_of_ne_zero hh⟩
+    rw [hs,Nat.cast_zero,mul_zero]
+  · have hz : n r = 0 := by omega
+    rw [hz,Nat.cast_zero,zero_mul]
+
+/-- Removing the same occupied slots from two sectors is injective. -/
+theorem pairRemainder_eq_iff {ι : Type*} [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : pairValid n r s) (hm : pairValid m r s) :
+    pairRemainder n r s = pairRemainder m r s ↔ n = m := by
+  constructor
+  · intro h
+    funext j
+    have h₁ := pairRemainder_add n r s j hn
+    have h₂ := pairRemainder_add m r s j hm
+    rw [congrFun h j] at h₁
+    exact h₁.symm.trans h₂
+  · intro h
+    rw [h]
+
+/-- A diagonal channel has exactly the falling-factorial coefficient,
+    and no cross-occupation matrix elements. -/
+theorem sectorPair_diagonal {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s r s =
+      if n = m then pairCount n r s else 0 := by
+  classical
+  rw [sectorPair_formula n m r s r s hn hm]
+  by_cases h : n = m
+  · subst m
+    rw [if_pos rfl]
+    by_cases hv : pairValid n r s
+    · rw [if_pos ⟨hv,hv,rfl⟩, ← pow_two, Real.sq_sqrt (pairCount_nonneg _ _ _)]
+    · rw [if_neg (fun h => hv h.1), pairCount_zero_of_invalid _ _ _ hv]
+  · rw [if_neg h]
+    apply if_neg
+    rintro ⟨hv,hw,he⟩
+    exact h ((pairRemainder_eq_iff n m r s hv hw).mp he)
+
+theorem sectorPair_exchange {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι]
+    (n m : ι → ℕ) (r s : ι)
+    (hn : 0 < occupationMultiplicity (N := N+2) n)
+    (hm : 0 < occupationMultiplicity (N := N+2) m) :
+    sectorPair (N := N) n m r s s r = sectorPair (N := N) n m r s r s := by
+  rw [sectorPair_formula n m r s s r hn hm,
+    sectorPair_formula n m r s r s hn hm,
+    pairRemainder_swap m s r,pairCount_swap m s r,
+    pairValid_swap m s r]
+
+def pairedDiagonalSum (N K : ℕ) (a : ℝ) (r s : Option (Fin K)) : ℝ :=
+  ∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+    (pairedAmplitude a S)^2 * pairCount (pairedOccupation N K S) r s
+
+theorem pairedCoeff_diagonal (N K : ℕ) (a : ℝ)
+    (r s : Option (Fin K)) (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s r s = pairedDiagonalSum (N+2) K a r s := by
+  classical
+  rw [pairedCoeff_pair_expansion]
+  unfold pairedDiagonalSum
+  apply Finset.sum_congr rfl
+  intro S hS
+  simp_rw [sectorPair_diagonal _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ _ hN)]
+  rw [Finset.sum_eq_single S]
+  · simp [pow_two]
+  · intro T _ hT
+    have he : pairedOccupation (N+2) K S ≠ pairedOccupation (N+2) K T :=
+      fun hh => hT (pairedOccupation_injective _ _ hh).symm
+    rw [if_neg he,mul_zero]
+  · exact fun h => False.elim (h hS)
+
+theorem pairedCoeff_exchange (N K : ℕ) (a : ℝ)
+    (r s : Option (Fin K)) (hN : 2*K ≤ N+2) :
+    (((N+2 : ℕ) : ℝ) * ((N+1 : ℕ) : ℝ)) *
+      pairReducedCoefficient (N := N) (pairedCoeff (N+2) K a)
+        (pairedCoeff (N+2) K a) r s s r = pairedDiagonalSum (N+2) K a r s := by
+  rw [← pairedCoeff_diagonal N K a r s hN,pairedCoeff_pair_expansion,pairedCoeff_pair_expansion]
+  apply Finset.sum_congr rfl
+  intro S _
+  apply Finset.sum_congr rfl
+  intro T _
+  rw [sectorPair_exchange _ _ _ _
+    (pairedOccupation_multiplicity_pos _ _ S hN)
+    (pairedOccupation_multiplicity_pos _ _ T hN)]
+
+/-- The direct and exchange channel with one condensate particle and one
+    excited particle has limit equal to the mean excited occupation. -/
+theorem pairedDiagonalSum_condensate_excited_tendsto (K : ℕ) (a : ℝ) (j : Fin K) :
+    Tendsto (fun N : ℕ => pairedDiagonalSum N K a none (some j) / (N : ℝ))
+      atTop (𝓝 (2*a^2/(1+a^2))) := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let p (S : Finset (Fin K)) := (pairedAmplitude a S)^2 *
+    ((if j ∈ S then 2 else 0 : ℕ) : ℝ)
+  have h (S : Finset (Fin K)) :
+      Tendsto (fun N : ℕ => p S * (((N-2*S.card : ℕ) : ℝ)/(N : ℝ)))
+        atTop (𝓝 (p S)) := by
+    simpa only [mul_one] using
+      (tendsto_const_nhds (x := p S)).mul (occupation_ratio_tendsto_one (2*S.card))
+  have hsum : Tendsto (fun N : ℕ => ∑ S ∈ P,
+      p S * (((N-2*S.card : ℕ) : ℝ)/(N : ℝ)))
+      atTop (𝓝 (∑ S ∈ P, p S)) := tendsto_finsetSum P (fun S _ => h S)
+  have he : (∑ S ∈ P, p S) = 2*a^2/(1+a^2) := by
+    exact pairedOccupation_mean (N := 0) a j
+  rw [he] at hsum
+  apply hsum.congr'
+  filter_upwards [] with N
+  unfold pairedDiagonalSum
+  rw [Finset.sum_div]
+  apply Finset.sum_congr rfl
+  intro S _
+  simp only [p,pairCount,removeOccupation,pairedOccupation,Option.none_ne_some,
+    if_false,Nat.sub_zero]
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairRemainder_swap
+#print axioms PC000597.pairCount_swap
+#print axioms PC000597.pairValid_swap
+#print axioms PC000597.pairCount_nonneg
+#print axioms PC000597.pairCount_zero_of_invalid
+#print axioms PC000597.pairRemainder_eq_iff
+#print axioms PC000597.sectorPair_diagonal
+#print axioms PC000597.sectorPair_exchange
+#print axioms PC000597.pairedCoeff_diagonal
+#print axioms PC000597.pairedCoeff_exchange
+#print axioms PC000597.pairedDiagonalSum_condensate_excited_tendsto
