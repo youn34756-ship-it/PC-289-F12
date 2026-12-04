@@ -2074,7 +2074,7 @@ theorem sectorPair_formula {N : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
       apply mul_eq_zero_of_right
       apply Finset.sum_eq_zero
       intro b _
-      rw [sectorCoeff_pair_head, if_neg h₂, mul_zero]
+      rw [sectorCoeff_pair_head m t w b, if_neg h₂, mul_zero]
   · rw [if_neg (fun h => h₁ h.1)]
     unfold sectorPair pairReducedCoefficient
     apply mul_eq_zero_of_right
