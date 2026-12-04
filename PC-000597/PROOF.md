@@ -1,6 +1,6 @@
 # A counterexample to spin-multiplicity-independent relativistic Coulomb stability (PC-597)
 
-Working proof, 2026-12-04. Mathematical argument; not Lean-verified or independently peer-reviewed.
+Working proof, 2026-12-04. Mathematical argument; the exact negative proposition has since passed independent Lean verification ([CI log](https://github.com/youn34756-ship-it/PC-289-F12/actions/runs/47337993655), [verification record](LEAN_STATUS.md)). Independent peer review remains pending. The formal proof uses a coarse linear kinetic bound instead of the sharp bound below, a separated-bump construction for the zero-mean orbital, and an unnormalized spin lift with a positive common factor.
 
 ## Theorem
 
@@ -152,7 +152,7 @@ where Q_i(w_t) denotes the quadratic derivative form of w_t. If Q_i=0, simply us
 
 $$\mathrm{magneticKineticEnergy}(0,i,\Psi)\le\frac2\pi\int_0^\infty\frac{Q_i}{t^2+Q_i}\,dt=\sqrt{Q_i}.$$
 
-The bound is finite and its sum is at most sqrt(N sum_i Q_i). Sections 3--5 show negativity even with this latter upper bound. Therefore the construction addresses the mathematical content of the exact formal definition as well as the usual |p_i| operator. This is a mathematical verification, not a machine-checked Lean proof.
+The bound is finite and its sum is at most sqrt(N sum_i Q_i). Sections 3--5 show negativity even with this latter upper bound. Therefore the construction addresses the mathematical content of the exact formal definition as well as the usual |p_i| operator. This section presents the sharp mathematical estimate. The successful Lean proof uses the coarser bound (2/pi)(squared norm + derivative form), which suffices for the same strict negativity.
 
 ## 8. Literature and scope
 
@@ -165,4 +165,4 @@ The mechanism uses number-conserving pair correlations from the usual Bogoliubov
 
 Searches on 2026-12-04 for PC-597 and PC-000597 in the official Physics Commons issues and selected public repository/web searches did not locate a separate solution. This is a bounded novelty check, not a guarantee of priority or proof that no earlier equivalent argument exists.
 
-The official checker in the supplied package tests the affirmative declaration `spin_multiplicity_independent_stability` and compares its exact elaborated type. It cannot certify a negation with the same declaration name. A corrected negative target or expert review is necessary. No `Solution.lean`, checker verdict, or formal-verification claim is included here. The argument uses arbitrarily small positive real nuclear charges and unbounded q; it does not refute known stability regimes at fixed q or for physical integer nuclear charges.
+The official checker in the supplied package tests the affirmative declaration `spin_multiplicity_independent_stability` and compares its exact elaborated type. It cannot certify a negation with the same declaration name. A corrected negative target or expert review is necessary. The negative Lean theorem `pc597_refutation` has passed independent CI and the three-standard-axiom audit; this is not a verdict of the supplied affirmative-only checker. The argument uses arbitrarily small positive real nuclear charges and unbounded q; it does not refute known stability regimes at fixed q or for physical integer nuclear charges.
