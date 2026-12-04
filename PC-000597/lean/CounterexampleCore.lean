@@ -1,6 +1,7 @@
 import OfficialDefinitions
 
-open MeasureTheory
+open MeasureTheory Filter
+open scoped Topology
 open scoped BigOperators ContDiff ENNReal
 
 noncomputable section
