@@ -2719,6 +2719,8 @@ theorem coulomb_shift_locallyIntegrable (R : Position) :
     simpa only [sub_eq_add_neg] using
       (measurePreserving_add_right (volume : Measure Position) (-R))
   exact localIntegrable_measurePreserving_comp
+    (f := fun x : Position => x-R)
+    (g := fun x : Position => ‖x‖⁻¹)
     (continuous_id.sub continuous_const) hp coulomb_origin_locallyIntegrable
 
 /-- The exact electron-electron Coulomb singularity on R³×R³ is locally
@@ -2779,7 +2781,7 @@ theorem removeOccupation_total {ι : Type*} [Fintype ι] [DecidableEq ι]
       simp only [if_true]
       omega
     · simp [hs]
-  have h := Finset.sum_congr (s := (Finset.univ : Finset ι)) rfl
+  have h := Finset.sum_congr (s₁ := (Finset.univ : Finset ι)) rfl
     (fun s _ => he s)
   rw [Finset.sum_add_distrib] at h
   have hone : (∑ s : ι, if r = s then (1 : ℕ) else 0) = 1 := by
@@ -3104,7 +3106,7 @@ theorem pairedWeightedMatrix_sum_0001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_reverse N K a none (some j) none none,
     pairedPairScaled_swap_left N K a (some j) none none none hN]
-  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
 
 /-- Exact 0010 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_0010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3117,7 +3119,7 @@ theorem pairedWeightedMatrix_sum_0010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   intro j _
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_reverse N K a (some j) none none none]
-  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
 
 /-- Exact 0011 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_0011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3138,7 +3140,7 @@ theorem pairedWeightedMatrix_sum_0011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   · intro k _ hk
     unfold pairedWeightedMatrix
     rw [pairedPairScaled_reverse N K a (some j) (some k) none none]
-    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 0100 channel (1 denotes an excited orbital). -/
@@ -3152,7 +3154,7 @@ theorem pairedWeightedMatrix_sum_0100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   intro j _
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_swap_left N K a (some j) none none none hN]
-  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
 
 /-- Exact 0101 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_0101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3167,10 +3169,9 @@ theorem pairedWeightedMatrix_sum_0101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   rw [Finset.sum_eq_single j]
   · unfold pairedWeightedMatrix
     rw [pairedPairScaled_diagonal N K a none (some j) hN]
-    rfl
   · intro k _ hk
     unfold pairedWeightedMatrix
-    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 0110 channel (1 denotes an excited orbital). -/
@@ -3187,11 +3188,10 @@ theorem pairedWeightedMatrix_sum_0110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   · unfold pairedWeightedMatrix
     rw [pairedPairScaled_swap_right N K a none (some j) none (some j) hN]
     rw [pairedPairScaled_diagonal N K a none (some j) hN]
-    rfl
   · intro k _ hk
     unfold pairedWeightedMatrix
     rw [pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
-    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 0111 channel (1 denotes an excited orbital). -/
@@ -3208,7 +3208,7 @@ theorem pairedWeightedMatrix_sum_0111 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   apply Finset.sum_eq_zero
   intro l _
   unfold pairedWeightedMatrix
-  rw [pairedPairScaled_three_excited N K a j k l hN, mul_zero]
+  rw [pairedPairScaled_three_excited N K a j k l hN, zero_mul]
 
 /-- Exact 1000 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_1000 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3220,7 +3220,7 @@ theorem pairedWeightedMatrix_sum_1000 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   apply Finset.sum_eq_zero
   intro j _
   unfold pairedWeightedMatrix
-  rw [pairedPairScaled_one_excited N K a j hN, mul_zero]
+  rw [pairedPairScaled_one_excited N K a j hN, zero_mul]
 
 /-- Exact 1001 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_1001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3240,7 +3240,7 @@ theorem pairedWeightedMatrix_sum_1001 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   · intro k _ hk
     unfold pairedWeightedMatrix
     rw [pairedPairScaled_swap_left N K a none (some j) none (some k) hN]
-    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 1010 channel (1 denotes an excited orbital). -/
@@ -3263,7 +3263,7 @@ theorem pairedWeightedMatrix_sum_1010 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
     unfold pairedWeightedMatrix
     rw [pairedPairScaled_swap_left N K a none (some j) (some k) none hN,
       pairedPairScaled_swap_right N K a none (some j) none (some k) hN]
-    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_mixed_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 1011 channel (1 denotes an excited orbital). -/
@@ -3281,7 +3281,7 @@ theorem pairedWeightedMatrix_sum_1011 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   intro l _
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_swap_left N K a none (some j) (some k) (some l) hN]
-  rw [pairedPairScaled_three_excited N K a j k l hN, mul_zero]
+  rw [pairedPairScaled_three_excited N K a j k l hN, zero_mul]
 
 /-- Exact 1100 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_1100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3299,7 +3299,7 @@ theorem pairedWeightedMatrix_sum_1100 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
     rw [twoBodyOrbitalMatrix_pair_exchange u W none (some j)]
   · intro k _ hk
     unfold pairedWeightedMatrix
-    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, mul_zero]
+    rw [pairedPairScaled_pair_ne_zero N K a j k (Ne.symm hk) hN, zero_mul]
   · simp
 
 /-- Exact 1101 channel (1 denotes an excited orbital). -/
@@ -3317,7 +3317,7 @@ theorem pairedWeightedMatrix_sum_1101 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   intro l _
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_reverse N K a none (some l) (some j) (some k)]
-  rw [pairedPairScaled_three_excited N K a l j k hN, mul_zero]
+  rw [pairedPairScaled_three_excited N K a l j k hN, zero_mul]
 
 /-- Exact 1110 channel (1 denotes an excited orbital). -/
 theorem pairedWeightedMatrix_sum_1110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
@@ -3335,7 +3335,7 @@ theorem pairedWeightedMatrix_sum_1110 (N K : ℕ) (a : ℝ) (u : Option (Fin K) 
   unfold pairedWeightedMatrix
   rw [pairedPairScaled_reverse N K a (some l) none (some j) (some k),
     pairedPairScaled_swap_left N K a none (some l) (some j) (some k) hN]
-  rw [pairedPairScaled_three_excited N K a l j k hN, mul_zero]
+  rw [pairedPairScaled_three_excited N K a l j k hN, zero_mul]
 
 /-- All sixteen patterns in the exact four-orbital sum. -/
 theorem pairedTwoBodyScaledSum_split (N K : ℕ) (a : ℝ) (u : Option (Fin K) → Position → ℝ)
