@@ -6097,9 +6097,10 @@ theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
     have ht : Integrable (fun _ : Fin M → Position => T) μ := integrable_const _
     have he : Integrable (fun R => α*pairedPointScalar N K M (1/2) u R) μ :=
       havg0.1.const_mul _
-    rw [integral_add ht he,integral_const_mul]
-    change (∫ _ : Fin M → Position, T ∂μ)+
-      α*(∫ R, pairedPointScalar N K M (1/2) u R ∂μ) = _
+    rw [integral_add ht he]
+    have hmul : (∫ R : Fin M → Position, α*pairedPointScalar N K M (1/2) u R ∂μ) =
+        α*(∫ R, pairedPointScalar N K M (1/2) u R ∂μ) := integral_const_mul _ _
+    rw [hmul]
     rw [integral_const]
     simp only [measureReal_def,measure_univ,ENNReal.toReal_one,one_smul]
     rw [havg0.2,pairedBackgroundEnergy_eq_scalar N K (1/2) u hN L hL hu hz hi ho]
@@ -6117,7 +6118,9 @@ theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
     ring
   have hVI : Integrable (coulombIntegrand R (equalCharges (N+2) M) ψ.1) volume := by
     have h := hV.1.mul_const (spinFactor (N+2))
-    simpa only [← show pairedSpatialState (N+2) K u (1/2) = φ from rfl,hpoint] using h
+    change Integrable (fun x => (coulombPotential R (equalCharges (N+2) M) x*(φ x)^2)*spinFactor (N+2)) volume at h
+    simp_rw [← hpoint] at h
+    exact h
   have hVE : (∫ x, coulombIntegrand R (equalCharges (N+2) M) ψ.1 x) =
       pairedPointScalar N K M (1/2) u R * spinFactor (N+2) := by
     simp_rw [hpoint]
@@ -6127,11 +6130,14 @@ theorem uniform_discrete_collapse : UniformDiscreteCollapse := by
   rw [hVE]
   have hS := spinFactor_pos (N+2)
   have hle := hkin.2
-  change (∑ i : Fin (N+2), (magneticKineticEnergy 0 i ψ.1).toReal) ≤
-    spinFactor (N+2)*T at hle
+  have hle' : (∑ i : Fin (N+2), (magneticKineticEnergy 0 i ψ.1).toReal) ≤
+      spinFactor (N+2)*T := by
+    change (∑ i : Fin (N+2), (magneticKineticEnergy (fun _ => 0) i ψ.1).toReal) ≤ _
+    dsimp [T]
+    linarith only [hle]
   have hEn : T+α*pairedPointScalar N K M (1/2) u R < 0 := hER
   have hmul := mul_neg_of_pos_of_neg hS hEn
-  nlinarith
+  nlinarith only [hle',hmul]
 
 end PC000597
 
