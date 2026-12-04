@@ -3993,8 +3993,8 @@ theorem orbitalTensor_twobody_integrable (n : ℕ) {ι : Type*}
     (orbitalTensor_continuous u a hu).mul (orbitalTensor_continuous u b hu)
   have hc : HasCompactSupport (fun x => orbitalTensor u a x * orbitalTensor u b x) :=
     (orbitalTensor_hasCompactSupport u a K hK hz).mul_right
-  have h := (pairKernel_configuration_locallyIntegrable n W hW)
-    .integrable_smul_right_of_hasCompactSupport hf hc
+  have h := LocallyIntegrable.integrable_smul_right_of_hasCompactSupport
+    (pairKernel_configuration_locallyIntegrable n W hW) hf hc
   simpa only [smul_eq_mul,mul_assoc] using h
 
 theorem linearTensor_twobody_integrable {N : ℕ} {ι : Type*} [Fintype ι]
@@ -4067,7 +4067,7 @@ theorem pairedSpatialState_twobody_energy (N K : ℕ)
       linearTensor_twobody_reduced u W c c hi ho
   rw [hfirst]
   unfold pairedTwoBodyScaledSum pairedWeightedMatrix pairedPairScaled
-  simp_rw [Finset.sum_mul,Finset.mul_sum,Finset.sum_div]
+  simp only [Finset.mul_sum,Finset.sum_div]
   apply Finset.sum_congr rfl
   intro r _
   apply Finset.sum_congr rfl
