@@ -4878,7 +4878,8 @@ theorem real_spatial_derivative_integrable {N : ℕ} (φ : Configuration N → �
   have hh' : HasCompactSupport (fun x => (fderiv ℝ φ x d)^2) := by
     apply HasCompactSupport.intro hc'
     intro x hx
-    have hz : fderiv ℝ φ x d = 0 := image_eq_zero_of_notMem_tsupport hx
+    have hz : (fun y => fderiv ℝ φ y d) x = 0 := image_eq_zero_of_notMem_tsupport hx
+    change fderiv ℝ φ x d = 0 at hz
     simp [hz]
   exact hh.integrable_of_hasCompactSupport hh'
 
@@ -5086,7 +5087,8 @@ theorem coulombBilinear_sub_self (f g : Position → ℝ)
   change (∫ z, (((F+G)-H)-I) z ∂(volume.prod volume)) = _
   rw [integral_sub' ((hF.add hG).sub hH) hI,integral_sub' (hF.add hG) hH,integral_add' hF hG]
   change coulombBilinear f f + coulombBilinear g g -
-    coulombBilinear f g - coulombBilinear g f = _
+    coulombBilinear f g - coulombBilinear g f =
+      coulombBilinear f f + coulombBilinear g g - 2*coulombBilinear f g
   rw [← coulombBilinear_swap f g]
   ring
 
