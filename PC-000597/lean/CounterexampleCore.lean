@@ -4714,3 +4714,94 @@ end PC000597
 #print axioms PC000597.scaledOrbital_norm
 #print axioms PC000597.scaledOrbital_zero_mean
 #print axioms PC000597.scaledOrbital_coulomb
+
+namespace PC000597
+
+/-- Derivative products of smooth compact orbitals are integrable. -/
+theorem orbital_derivative_product_integrable {ι : Type*}
+    (u : ι → Position → ℝ) (hs : ∀ r, ContDiff ℝ ∞ (u r))
+    (hc : ∀ r, HasCompactSupport (u r)) (v : Position) (r t : ι) :
+    Integrable (fun x => fderiv ℝ (u r) x v * fderiv ℝ (u t) x v) volume := by
+  have h (j : ι) : Continuous (fun x => fderiv ℝ (u j) x v) := by
+    have hh := (hs j).continuous_fderiv (by simp)
+    fun_prop
+  exact (h r |>.mul (h t)).integrable_of_hasCompactSupport
+    ((hc r).fderiv_apply ℝ v).mul_right
+
+def orbitalGradientEnergy (u : Position → ℝ) : ℝ :=
+  ∑ j : Fin 3, ∫ y : Position,
+    (fderiv ℝ u y (EuclideanSpace.single j 1))^2
+
+def spatialGradientEnergy {N : ℕ} (φ : Configuration N → ℝ) : ℝ :=
+  ∑ i : Fin N, ∑ j : Fin 3, ∫ x : Configuration N,
+    (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2
+
+theorem pairedSpatialState_gradient_energy (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (hN : 2*K ≤ N+2)
+    (hs : ∀ r, ContDiff ℝ ∞ (u r)) (hc : ∀ r, HasCompactSupport (u r))
+    (hi : ∀ r t, Integrable (fun y => u r y * u t y) volume)
+    (ho : ∀ r t, (∫ y, u r y * u t y) = if r = t then 1 else 0) :
+    spatialGradientEnergy (pairedSpatialState (N+2) K u a) =
+      ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r * orbitalGradientEnergy (u r) := by
+  let φ := pairedSpatialState (N+2) K u a
+  let c := pairedCoeff (N+2) K a
+  have he : φ = linearTensor u c := funext (pairedSpatialState_eq_linearTensor _ _ _ _)
+  have hd : Differentiable ℝ φ := by
+    rw [he]
+    exact (linearTensor_contDiff u c hs).differentiable (by simp)
+  have hHead (v : Position) :
+      ((N+2 : ℕ) : ℝ) *
+        (∫ x, (fderiv ℝ φ x (Pi.single 0 v))^2) =
+        ∑ r : Option (Fin K), pairedSingleMean (N+2) K a r *
+          (∫ y, (fderiv ℝ (u r) y v)^2) := by
+    let w (r : Option (Fin K)) (y : Position) := fderiv ℝ (u r) y v
+    have hw (r t : Option (Fin K)) := orbital_derivative_product_integrable u hs hc v r t
+    have h := pairedHeadState_overlap N K a u w w hN hi hw ho
+    rw [he]
+    simp_rw [linearTensor_head_derivative u c hs,pow_two]
+    exact h
+  unfold spatialGradientEnergy orbitalGradientEnergy
+  change (∑ i : Fin (N+2), ∑ j : Fin 3, ∫ x : Configuration (N+2),
+    (fderiv ℝ φ x (Pi.single i (EuclideanSpace.single j 1)))^2) = _
+  simp_rw [symmetric_derivative_integral φ (pairedSpatialState_symmetric _ _ _ _) hd _ 0]
+  simp only [Finset.sum_const,Finset.card_univ,Fintype.card_fin,nsmul_eq_mul]
+  rw [Finset.mul_sum]
+  simp_rw [hHead]
+  rw [Finset.sum_comm]
+  simp_rw [Finset.mul_sum]
+
+/-- The nonrelativistic derivative energy per particle tends to the fixed
+    condensate derivative energy, independently of the number of localized
+    excited orbitals. This is equation (4) of the working proof. -/
+theorem pairedSpatialState_gradient_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ)
+    (hs : ∀ r, ContDiff ℝ ∞ (u r)) (hc : ∀ r, HasCompactSupport (u r))
+    (hi : ∀ r t, Integrable (fun y => u r y * u t y) volume)
+    (ho : ∀ r t, (∫ y, u r y * u t y) = if r = t then 1 else 0) :
+    Tendsto (fun N : ℕ =>
+      spatialGradientEnergy (pairedSpatialState (N+2) K u a) / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (orbitalGradientEnergy (u none))) := by
+  let T := orbitalGradientEnergy (u none)
+  let m := 2*a^2/(1+a^2)
+  let C := (∑ j : Fin K, m * orbitalGradientEnergy (u (some j))) - (K : ℝ)*m*T
+  have h := (tendsto_const_div_atTop_nhds_zero_nat C).comp (tendsto_add_atTop_nat 2)
+  have h' : Tendsto (fun N : ℕ => T + C / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 T) := by
+    simpa only [Function.comp_def,add_zero] using
+      (tendsto_const_nhds (x := T)).add h
+  apply h'.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedSpatialState_gradient_energy N K a u (by omega) hs hc hi ho,
+    Fintype.sum_option,pairedSingleMean_condensate _ _ _ (by omega)]
+  simp only [pairedSingleMean_excited]
+  change _ = ((((N+2 : ℕ) : ℝ) - (K : ℝ)*m)*T +
+      ∑ j : Fin K, m * orbitalGradientEnergy (u (some j))) / ((N+2 : ℕ) : ℝ)
+  dsimp [C]
+  have hpos : (((N+2 : ℕ) : ℝ)) ≠ 0 := by positivity
+  field_simp [hpos] <;> ring
+
+end PC000597
+
+#print axioms PC000597.orbital_derivative_product_integrable
+#print axioms PC000597.pairedSpatialState_gradient_energy
+#print axioms PC000597.pairedSpatialState_gradient_tendsto
