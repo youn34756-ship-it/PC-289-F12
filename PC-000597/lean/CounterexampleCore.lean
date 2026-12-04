@@ -4493,3 +4493,110 @@ end PC000597
 #print axioms PC000597.coulombKernel_swap
 #print axioms PC000597.pairedBackgroundEnergy_eq_scalar
 #print axioms PC000597.pairedBackgroundEnergy_tendsto
+
+namespace PC000597
+
+/-- Directional differentiation of a real function along an affine line. -/
+theorem hasDerivAt_affine_line {E F : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
+    (f : E → F) (x d : E) (hf : DifferentiableAt ℝ f x) :
+    HasDerivAt (fun t : ℝ => f (x + t • d)) (fderiv ℝ f x d) 0 := by
+  have hline : HasDerivAt (fun t : ℝ => x + t • d) d 0 := by
+    simpa only [one_smul] using ((hasDerivAt_id' (0 : ℝ)).smul_const d).const_add x
+  have h := hf.hasFDerivAt.comp_hasDerivAt_of_eq 0 hline (by simp)
+  exact h
+
+/-- The derivative along the first coordinate of a tensor superposition
+    replaces exactly the head orbital by its derivative. -/
+theorem linearTensor_head_derivative {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c : (Fin (N+1) → ι) → ℝ)
+    (hu : ∀ r, ContDiff ℝ ∞ (u r))
+    (x : Configuration (N+1)) (v : Position) :
+    fderiv ℝ (linearTensor u c) x (Pi.single 0 v) =
+      headState u (fun r y => fderiv ℝ (u r) y v) c x := by
+  classical
+  let d : Configuration (N+1) := Pi.single 0 v
+  let g (r : ι) (b : Fin N → ι) (t : ℝ) :=
+    c (Fin.cons r b) * (u r (x 0 + t • v) *
+      orbitalTensor u b (fun i => x i.succ))
+  let g' (r : ι) (b : Fin N → ι) :=
+    c (Fin.cons r b) * (fderiv ℝ (u r) (x 0) v *
+      orbitalTensor u b (fun i => x i.succ))
+  have hg (r : ι) (b : Fin N → ι) : HasDerivAt (g r b) (g' r b) 0 := by
+    have hd := hasDerivAt_affine_line (u r) (x 0) v
+      ((hu r).differentiable (by simp) (x 0))
+    exact (hd.mul_const _).const_mul _
+  have hs : HasDerivAt (fun t : ℝ => ∑ r : ι, ∑ b : Fin N → ι, g r b t)
+      (∑ r : ι, ∑ b : Fin N → ι, g' r b) 0 := by
+    apply HasDerivAt.fun_sum
+    intro r _
+    apply HasDerivAt.fun_sum
+    intro b _
+    exact hg r b
+  have he (t : ℝ) :
+      linearTensor u c (x + t • d) = ∑ r : ι, ∑ b : Fin N → ι, g r b t := by
+    rw [← headState_eq_linearTensor]
+    unfold headState headTensor
+    apply Finset.sum_congr rfl
+    intro r _
+    apply Finset.sum_congr rfl
+    intro b _
+    dsimp [g,d]
+    simp only [Pi.add_apply,Pi.smul_apply,Pi.single_eq_same,
+      Pi.single_eq_of_ne (Fin.succ_ne_zero _),smul_zero,add_zero]
+  have hl := hasDerivAt_affine_line (linearTensor u c) x d
+    ((linearTensor_contDiff u c hu).differentiable (by simp) x)
+  simp_rw [he] at hl
+  have h := hl.unique hs
+  change _ = ∑ r : ι, ∑ b : Fin N → ι, g' r b at h
+  exact h
+
+/-- Permutation symmetry transports a derivative at one electron to another
+    by the same measure-preserving change of particle coordinates. -/
+theorem symmetric_directional_derivative {N : ℕ} (φ : Configuration N → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (hd : Differentiable ℝ φ) (i j : Fin N) (v : Position)
+    (x : Configuration N) :
+    fderiv ℝ φ x (Pi.single i v) =
+      fderiv ℝ φ (x ∘ Equiv.swap i j) (Pi.single j v) := by
+  let σ : Equiv.Perm (Fin N) := Equiv.swap i j
+  have he (t : ℝ) :
+      φ (x + t • (Pi.single i v : Configuration N)) =
+        φ (x ∘ σ + t • (Pi.single j v : Configuration N)) := by
+    rw [← hφ σ (x + t • (Pi.single i v : Configuration N))]
+    congr 1
+    funext k
+    change x (σ k) + t • (Pi.single i v : Configuration N) (σ k) =
+      x (σ k) + t • (Pi.single j v : Configuration N) k
+    have hiff : σ k = i ↔ k = j := by
+      constructor
+      · intro h
+        apply σ.injective
+        simpa [σ] using h
+      · intro h
+        subst k
+        simp [σ]
+    by_cases hk : k = j
+    · simp [hk,hiff.mpr hk]
+    · simp [Pi.single_eq_of_ne hk,Pi.single_eq_of_ne (mt hiff.mp hk)]
+  have h₁ := hasDerivAt_affine_line φ x (Pi.single i v : Configuration N) (hd x)
+  have h₂ := hasDerivAt_affine_line φ (x ∘ σ) (Pi.single j v : Configuration N) (hd _)
+  simp_rw [he] at h₁
+  exact h₁.unique h₂
+
+/-- Equality of the derivative quadratic form in every particle coordinate. -/
+theorem symmetric_derivative_integral {N : ℕ} (φ : Configuration N → ℝ)
+    (hφ : ∀ (σ : Equiv.Perm (Fin N)) x, φ (x ∘ σ) = φ x)
+    (hd : Differentiable ℝ φ) (i j : Fin N) (v : Position) :
+    (∫ x, (fderiv ℝ φ x (Pi.single i v))^2) =
+      ∫ x, (fderiv ℝ φ x (Pi.single j v))^2 := by
+  simp_rw [symmetric_directional_derivative φ hφ hd i j v]
+  exact configuration_integral_perm (Equiv.swap i j)
+    (fun x => (fderiv ℝ φ x (Pi.single j v))^2)
+
+end PC000597
+
+#print axioms PC000597.hasDerivAt_affine_line
+#print axioms PC000597.linearTensor_head_derivative
+#print axioms PC000597.symmetric_directional_derivative
+#print axioms PC000597.symmetric_derivative_integral
