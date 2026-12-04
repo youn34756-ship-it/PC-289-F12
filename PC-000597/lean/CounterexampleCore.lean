@@ -969,3 +969,103 @@ end PC000597
 #print axioms PC000597.occupationVector_symmetric
 #print axioms PC000597.occupationMultiplicity_pos
 #print axioms PC000597.occupationVector_overlap
+
+namespace PC000597
+
+/-- Fubini factorization for a two-coordinate interaction and arbitrary
+    remaining independent one-coordinate factors. No approximation of the
+    interaction kernel is made in this identity. -/
+theorem pairKernel_product_integral (n : ℕ)
+    (H : Position × Position → ℝ) (g : Fin n → Position → ℝ) :
+    (∫ x : Configuration (n+2),
+      H (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        ∏ i : Fin n, g i (x i.succ.succ)) =
+    (∫ z : Position × Position, H z ∂(volume.prod volume)) *
+      ∏ i : Fin n, ∫ y, g i y := by
+  let e₁ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+2) => Position) 0
+  let e₂ := MeasurableEquiv.piFinSuccAbove
+    (fun _ : Fin (n+1) => Position) 0
+  let e₃ := MeasurableEquiv.prodCongr
+    (MeasurableEquiv.refl Position) e₂
+  have h₁ : MeasurePreserving e₁ :=
+    volume_preserving_piFinSuccAbove _ _
+  have h₂ : MeasurePreserving e₂ :=
+    volume_preserving_piFinSuccAbove _ _
+  have h₃ : MeasurePreserving e₃ :=
+    MeasurePreserving.prod (MeasurePreserving.id volume) h₂
+  let e₄ : (Position × Position) × Configuration n ≃ᵐ
+      Position × (Position × Configuration n) := MeasurableEquiv.prodAssoc
+  have h₄ : MeasurePreserving e₄ :=
+    measurePreserving_prodAssoc volume volume volume
+  calc
+    _ = ∫ z : Position × Configuration (n+1),
+      H (z.1, z.2 0) * ∏ i : Fin n, g i (z.2 i.succ) := by
+        rw [← h₁.symm.integral_comp']
+        simp [e₁, MeasurableEquiv.piFinSuccAbove_symm_apply,
+          Fin.insertNthEquiv, Fin.insertNth_zero, Fin.cons_zero, Fin.cons_succ]
+    _ = ∫ z : Position × (Position × Configuration n),
+      H (z.1, z.2.1) * ∏ i : Fin n, g i (z.2.2 i) := by
+        rw [← h₃.symm.integral_comp']
+        simp [e₃, e₂, MeasurableEquiv.piFinSuccAbove_symm_apply,
+          Fin.insertNthEquiv, Fin.insertNth_zero, Fin.cons_zero, Fin.cons_succ]
+    _ = ∫ z : (Position × Position) × Configuration n,
+      H z.1 * ∏ i : Fin n, g i (z.2 i) := by
+        rw [← h₄.integral_comp']
+        rfl
+    _ = (∫ z : Position × Position, H z ∂(volume.prod volume)) *
+        (∫ x : Configuration n, ∏ i : Fin n, g i (x i)) := by
+        exact integral_prod_mul H (fun x : Configuration n => ∏ i, g i (x i))
+    _ = _ := by rw [integral_fintype_prod_volume_eq_prod g]
+
+/-- Actual two-body kernel matrix element of product orbitals. The remaining
+    electron coordinates contribute their one-body overlaps. In particular,
+    take W(x,y)=|x-y|⁻¹ for the official Coulomb interaction. -/
+theorem orbitalTensor_twobody (n : ℕ) {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ) :
+    (∫ x, W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x) =
+    (∫ z : Position × Position,
+      W z * (u (a 0) z.1 * u (b 0) z.1) *
+        (u (a (Fin.succ (0 : Fin (n+1)))) z.2 *
+          u (b (Fin.succ (0 : Fin (n+1)))) z.2) ∂(volume.prod volume)) *
+      ∏ i : Fin n, ∫ y, u (a i.succ.succ) y * u (b i.succ.succ) y := by
+  let H : Position × Position → ℝ := fun z =>
+    W z * (u (a 0) z.1 * u (b 0) z.1) *
+      (u (a (Fin.succ (0 : Fin (n+1)))) z.2 *
+        u (b (Fin.succ (0 : Fin (n+1)))) z.2)
+  let g : Fin n → Position → ℝ :=
+    fun i y => u (a i.succ.succ) y * u (b i.succ.succ) y
+  have he (x : Configuration (n+2)) :
+      W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        orbitalTensor u a x * orbitalTensor u b x =
+      H (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+        ∏ i : Fin n, g i (x i.succ.succ) := by
+    unfold orbitalTensor
+    rw [mul_assoc, ← Finset.prod_mul_distrib, Fin.prod_univ_succ, Fin.prod_univ_succ]
+    dsimp [H,g]
+    ring
+  simp_rw [he]
+  exact pairKernel_product_integral n H g
+
+/-- Orthogonality forces all spectator orbital assignments to agree:
+    this is the selection rule behind the two-particle occupation calculation. -/
+theorem orbitalTensor_twobody_selection (n : ℕ) {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ) (a b : Fin (n+2) → ι)
+    (W : Position × Position → ℝ)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (i : Fin n) (hi : a i.succ.succ ≠ b i.succ.succ) :
+    (∫ x, W (x 0, x (Fin.succ (0 : Fin (n+1)))) *
+      orbitalTensor u a x * orbitalTensor u b x) = 0 := by
+  rw [orbitalTensor_twobody]
+  have hz : (∏ j : Fin n, ∫ y, u (a j.succ.succ) y * u (b j.succ.succ) y) = 0 := by
+    apply Finset.prod_eq_zero (Finset.mem_univ i)
+    rw [ho, if_neg hi]
+  rw [hz, mul_zero]
+
+end PC000597
+
+#print axioms PC000597.pairKernel_product_integral
+#print axioms PC000597.orbitalTensor_twobody
+#print axioms PC000597.orbitalTensor_twobody_selection
