@@ -3409,9 +3409,9 @@ def configurationPerm {N : ℕ} (σ : Equiv.Perm (Fin N)) :
 theorem configurationPerm_apply {N : ℕ} (σ : Equiv.Perm (Fin N))
     (x : Configuration N) : configurationPerm σ x = x ∘ σ := by
   funext i
-  have h := Equiv.piCongrLeft_apply_apply
-    (β := fun _ : Fin N => Position) σ.symm x (σ i)
-  simpa [configurationPerm,MeasurableEquiv.coe_piCongrLeft,Function.comp_def] using h
+  have h := MeasurableEquiv.piCongrLeft_apply_apply
+    σ.symm (β := fun _ : Fin N => Position) x (σ i)
+  simpa [configurationPerm,Function.comp_def] using h
 
 theorem configurationPerm_measurePreserving {N : ℕ} (σ : Equiv.Perm (Fin N)) :
     MeasurePreserving (configurationPerm σ) volume volume :=
@@ -3428,7 +3428,8 @@ theorem configuration_integrable_perm {N : ℕ} (σ : Equiv.Perm (Fin N))
     (f : Configuration N → ℝ) (hf : Integrable f volume) :
     Integrable (fun x => f (x ∘ σ)) volume := by
   have h := (configurationPerm_measurePreserving σ).integrable_comp_of_integrable hf
-  simpa only [Function.comp_apply,configurationPerm_apply] using h
+  change Integrable (fun x => f (configurationPerm σ x)) volume at h
+  simpa only [configurationPerm_apply] using h
 
 /-- A permutation maps any ordered pair of distinct labels to any other. -/
 theorem exists_perm_pair {N : ℕ} (i j k l : Fin N)
