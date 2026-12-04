@@ -367,3 +367,162 @@ end PC000597
 #print axioms PC000597.condensate_background_identity
 #print axioms PC000597.choose_subdivision
 #print axioms PC000597.finite_negative_energy_of_limits
+
+namespace PC000597
+
+/-- The high-t tail of the resolvent estimate is integrable with unit mass. -/
+theorem inverse_square_tail :
+    (∫⁻ t : ℝ in Set.Ioi 1, (ENNReal.ofReal (t^2))⁻¹) = 1 := by
+  have hInt : IntegrableOn (fun t : ℝ => t ^ (-2 : ℝ))
+      (Set.Ioi (1 : ℝ)) :=
+    integrableOn_Ioi_rpow_of_lt (by norm_num) (by norm_num)
+  have hval : (∫ t : ℝ in Set.Ioi 1, t ^ (-2 : ℝ)) = 1 := by
+    rw [integral_Ioi_rpow_of_lt (by norm_num : (-2 : ℝ) < -1)
+      (by norm_num : (0 : ℝ) < 1)]
+    norm_num
+  calc
+    _ = ∫⁻ t : ℝ in Set.Ioi 1, ENNReal.ofReal (t ^ (-2 : ℝ)) := by
+      apply lintegral_congr_ae
+      filter_upwards [ae_restrict_mem (μ := (volume : Measure ℝ))
+        (measurableSet_Ioi : MeasurableSet (Set.Ioi (1 : ℝ)))] with t ht
+      have hp : 0 < t := lt_trans zero_lt_one ht
+      rw [show (-2 : ℝ) = -(2 : ℝ) by norm_num,
+        Real.rpow_neg hp.le, Real.rpow_two,
+        ENNReal.ofReal_inv_of_pos (pow_pos hp 2)]
+    _ = ENNReal.ofReal (∫ t : ℝ in Set.Ioi 1, t ^ (-2 : ℝ)) := by
+      symm
+      apply ofReal_integral_eq_lintegral_ofReal hInt
+      filter_upwards [ae_restrict_mem (μ := (volume : Measure ℝ))
+        (measurableSet_Ioi : MeasurableSet (Set.Ioi (1 : ℝ)))] with t ht
+      exact Real.rpow_nonneg (lt_trans zero_lt_one ht).le _
+    _ = 1 := by rw [hval, ENNReal.ofReal_one]
+
+/-- A coarse but sufficient global bound on the official kinetic integral.
+    In contrast to the sharp sqrt estimate, no optimized scalar trial is
+    needed. The bound is linear in the squared norm and derivative energy. -/
+theorem integral_min_le_add (a Q : ℝ≥0∞) :
+    (∫⁻ t : ℝ in Set.Ioi 0, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) ≤ a + Q := by
+  have hu : Set.Ioi (0 : ℝ) = Set.Ioc 0 1 ∪ Set.Ioi 1 := by
+    ext t
+    simp only [Set.mem_Ioi, Set.mem_union, Set.mem_Ioc]
+    constructor
+    · intro ht
+      rcases le_or_gt t 1 with h|h
+      · exact Or.inl ⟨ht,h⟩
+      · exact Or.inr h
+    · rintro (h|h)
+      · exact h.1
+      · exact lt_trans zero_lt_one h
+  have hvol : (volume : Measure ℝ) (Set.Ioc 0 1) = 1 := by
+    rw [Real.volume_Ioc]
+    norm_num
+  have hmeas : Measurable (fun t : ℝ => (ENNReal.ofReal (t^2))⁻¹) := by
+    fun_prop
+  calc
+    _ ≤ (∫⁻ t : ℝ in Set.Ioc 0 1, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) +
+          (∫⁻ t : ℝ in Set.Ioi 1, min a ((ENNReal.ofReal (t^2))⁻¹ * Q)) := by
+      rw [hu]
+      exact lintegral_union_le _ _ _
+    _ ≤ (∫⁻ _ : ℝ in Set.Ioc 0 1, a) +
+          (∫⁻ t : ℝ in Set.Ioi 1, (ENNReal.ofReal (t^2))⁻¹ * Q) :=
+      add_le_add (lintegral_mono fun _ => min_le_left _ _)
+        (lintegral_mono fun _ => min_le_right _ _)
+    _ = a + Q := by
+      rw [setLIntegral_const, hvol, mul_one, lintegral_mul_const Q hmeas,
+        inverse_square_tail, one_mul]
+
+theorem magneticKineticEnergy_le_linear {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q) :
+    magneticKineticEnergy A i ψ.1 ≤ ENNReal.ofReal (2 / Real.pi) *
+      (squaredL2Norm ψ.1 + magneticLaplacianForm A i ψ) :=
+  (magneticKineticEnergy_le_min_integral A i ψ).trans
+    (mul_le_mul' le_rfl (integral_min_le_add _ _))
+
+/-- Finiteness of the actual variational kinetic form follows from the
+    finite norm and the finite derivative form of a smooth trial state. -/
+theorem magneticKineticEnergy_finite_of_form {N q : ℕ}
+    (A : Position → Position) (i : Fin N) (ψ : TestWaveFunction N q)
+    (hψ : squaredL2Norm ψ.1 < ⊤) (hQ : magneticLaplacianForm A i ψ < ⊤) :
+    magneticKineticEnergy A i ψ.1 < ⊤ := by
+  apply lt_of_le_of_lt (magneticKineticEnergy_le_linear A i ψ)
+  exact ENNReal.mul_lt_top ENNReal.ofReal_lt_top (ENNReal.add_lt_top.mpr ⟨hψ,hQ⟩)
+
+/-- Normalization partition function for the paired occupation coefficients.
+    A subset S has weight x^|S|. -/
+theorem pair_partition_function {ι : Type*} (s : Finset ι) (x : ℝ) :
+    ∑ S ∈ s.powerset, x^S.card = (1+x)^s.card := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp
+  | @insert j s hj ih =>
+    rw [Finset.sum_powerset_insert hj, Finset.card_insert_of_notMem hj, pow_succ]
+    have hsum : (∑ S ∈ s.powerset, x^(insert j S).card) =
+        x * ∑ S ∈ s.powerset, x^S.card := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro S hS
+      have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+      rw [Finset.card_insert_of_notMem hnot, pow_succ, mul_comm]
+    rw [hsum, ih]
+    ring
+
+/-- Product weight sum of the paired trial state is exactly one.
+    We normalize squared amplitudes using (1+a²)^|s|. -/
+theorem pair_probability_normalized {ι : Type*} (s : Finset ι) (a : ℝ) :
+    ∑ S ∈ s.powerset, (a^2)^S.card / (1+a^2)^s.card = 1 := by
+  rw [← Finset.sum_div, pair_partition_function]
+  exact div_self (ne_of_gt (pow_pos (by positivity) _))
+
+/-- Inserting the distinguished excited mode multiplies its occupation
+    probability weight by a². This is the exact Bernoulli marginal sum. -/
+theorem pair_insert_weight {ι : Type*} [DecidableEq ι]
+    (s : Finset ι) (j : ι) (hj : j ∉ s) (a : ℝ) :
+    (∑ S ∈ s.powerset, (a^2)^(insert j S).card /
+      (1+a^2)^(insert j s).card) = a^2 / (1+a^2) := by
+  have he : (∑ S ∈ s.powerset, (a^2)^(insert j S).card) =
+      a^2 * (1+a^2)^s.card := by
+    rw [← pair_partition_function s (a^2), Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    rw [Finset.card_insert_of_notMem hnot, pow_succ, mul_comm]
+  rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
+  have h : 0 < 1+a^2 := by positivity
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)]
+
+/-- Unnormalized adjacent-pair amplitude product, with the denominator
+    coming from the two square-root normalization factors in (2).
+    This yields the exact coefficient -a/(1+a²) in equation (8). -/
+theorem pair_adjacent_amplitude_sum {ι : Type*} [DecidableEq ι]
+    (s : Finset ι) (j : ι) (hj : j ∉ s) (a : ℝ) :
+    (∑ S ∈ s.powerset, (-a)^(insert j S).card * (-a)^S.card /
+      (1+a^2)^(insert j s).card) = -a / (1+a^2) := by
+  have he : (∑ S ∈ s.powerset, (-a)^(insert j S).card * (-a)^S.card) =
+      -a * (1+a^2)^s.card := by
+    rw [← pair_partition_function s (a^2), Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    rw [Finset.card_insert_of_notMem hnot, pow_succ]
+    have hsq : (-a)^S.card * (-a)^S.card = (a^2)^S.card := by
+      rw [← mul_pow]
+      congr 1
+      ring
+    calc
+      (-a)^S.card * (-a) * (-a)^S.card =
+          -a * ((-a)^S.card * (-a)^S.card) := by ring
+      _ = _ := by rw [hsq]
+  rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
+  have h : 0 < 1+a^2 := by positivity
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)]
+
+end PC000597
+
+#print axioms PC000597.inverse_square_tail
+#print axioms PC000597.integral_min_le_add
+#print axioms PC000597.magneticKineticEnergy_le_linear
+#print axioms PC000597.magneticKineticEnergy_finite_of_form
+#print axioms PC000597.pair_partition_function
+#print axioms PC000597.pair_probability_normalized
+#print axioms PC000597.pair_insert_weight
+#print axioms PC000597.pair_adjacent_amplitude_sum
