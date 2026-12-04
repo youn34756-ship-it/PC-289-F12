@@ -1842,3 +1842,164 @@ end PC000597
 #print axioms PC000597.pairedAmplitude_sq
 #print axioms PC000597.pairedAmplitude_normalized
 #print axioms PC000597.pairedSpatialState_symmetric
+
+namespace PC000597
+
+theorem linearTensor_product_integrable {N : ℕ} {ι : Type*} [Fintype ι]
+    (u : ι → Position → ℝ) (c d : (Fin N → ι) → ℝ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x => linearTensor u c x * linearTensor u d x) volume := by
+  classical
+  have he (x : Configuration N) :
+      linearTensor u c x * linearTensor u d x =
+        ∑ a : Fin N → ι, ∑ b : Fin N → ι,
+          (c a * d b) * (orbitalTensor u a x * orbitalTensor u b x) := by
+    unfold linearTensor
+    rw [Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro a _
+    apply Finset.sum_congr rfl
+    intro b _
+    ring
+  simp_rw [he]
+  apply integrable_finsetSum
+  intro a _
+  apply integrable_finsetSum
+  intro b _
+  exact (orbitalTensor_product_integrable u a b hi).const_mul _
+
+theorem occupationVector_product_integrable {N : ℕ} {ι : Type*}
+    [Fintype ι] [DecidableEq ι] (u : ι → Position → ℝ)
+    (n m : ι → ℕ)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x : Configuration N => occupationVector u n x *
+      occupationVector u m x) volume := by
+  unfold occupationVector
+  exact linearTensor_product_integrable u _ _ hi
+
+/-- The correlated trial state itself, not only its coefficient vector,
+    has squared L2 norm exactly one. -/
+theorem pairedSpatialState_normalized (N K : ℕ)
+    (u : Option (Fin K) → Position → ℝ) (a : ℝ) (hN : 2*K ≤ N)
+    (hi : ∀ j k, Integrable (fun y => u j y * u k y) volume)
+    (ho : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0) :
+    (∫ x : Configuration N, (pairedSpatialState N K u a x)^2) = 1 := by
+  classical
+  let P := (Finset.univ : Finset (Fin K)).powerset
+  let c := pairedAmplitude (K := K) a
+  let v (S : Finset (Fin K)) (x : Configuration N) :=
+    occupationVector u (pairedOccupation N K S) x
+  let f (S T : Finset (Fin K)) (x : Configuration N) : ℝ :=
+    (c S * c T) * (v S x * v T x)
+  have hf (S T : Finset (Fin K)) : Integrable (f S T) volume :=
+    (occupationVector_product_integrable u _ _ hi).const_mul _
+  have he (x : Configuration N) :
+      (pairedSpatialState N K u a x)^2 = ∑ S ∈ P, ∑ T ∈ P, f S T x := by
+    unfold pairedSpatialState
+    change (∑ S ∈ P, c S * v S x)^2 = _
+    rw [pow_two, Finset.sum_mul_sum]
+    apply Finset.sum_congr rfl
+    intro S _
+    apply Finset.sum_congr rfl
+    intro T _
+    dsimp [f]
+    ring
+  have hov (S T : Finset (Fin K)) :
+      (∫ x, v S x * v T x) = if S = T then 1 else 0 := by
+    dsimp [v]
+    rw [occupationVector_overlap u _ _ hi ho
+      (pairedOccupation_multiplicity_pos N K S hN)
+      (pairedOccupation_multiplicity_pos N K T hN)]
+    by_cases h : S = T
+    · subst T
+      simp
+    · have h' : pairedOccupation N K S ≠ pairedOccupation N K T :=
+        fun hst => h (pairedOccupation_injective N K hst)
+      rw [if_neg h',if_neg h]
+  calc
+    _ = ∫ x, ∑ S ∈ P, ∑ T ∈ P, f S T x := by simp_rw [he]
+    _ = ∑ S ∈ P, ∫ x, ∑ T ∈ P, f S T x := by
+      apply integral_finsetSum
+      intro S _
+      exact integrable_finsetSum _ fun T _ => hf S T
+    _ = ∑ S ∈ P, ∑ T ∈ P, ∫ x, f S T x := by
+      apply Finset.sum_congr rfl
+      intro S _
+      exact integral_finsetSum _ fun T _ => hf S T
+    _ = ∑ S ∈ P, ∑ T ∈ P, (c S * c T) * (if S = T then 1 else 0) := by
+      apply Finset.sum_congr rfl
+      intro S _
+      apply Finset.sum_congr rfl
+      intro T _
+      dsimp only [f]
+      rw [integral_const_mul, hov]
+    _ = ∑ S ∈ P, (c S)^2 := by
+      apply Finset.sum_congr rfl
+      intro S hS
+      rw [Finset.sum_eq_single S]
+      · simp [pow_two]
+      · intro T _ hT
+        simp [Ne.symm hT]
+      · exact fun h => False.elim (h hS)
+    _ = 1 := pairedAmplitude_normalized K a
+
+/-- Product of adjacent subset amplitudes, written with the common
+    real positive normalization denominator. -/
+theorem pairedAmplitude_product {K : ℕ} (a : ℝ) (S T : Finset (Fin K)) :
+    pairedAmplitude a S * pairedAmplitude a T =
+      (-a)^S.card * (-a)^T.card / (1+a^2)^K := by
+  unfold pairedAmplitude
+  rw [div_mul_div_comm, ← pow_two, Real.sq_sqrt (by positivity)]
+
+/-- Exact adjacent amplitude sum in equation (8) of the published proof. -/
+theorem pairedAmplitude_adjacent_sum {K : ℕ} (a : ℝ) (j : Fin K) :
+    (∑ S ∈ ((Finset.univ : Finset (Fin K)).erase j).powerset,
+      pairedAmplitude a (insert j S) * pairedAmplitude a S) =
+      -a / (1+a^2) := by
+  classical
+  have hj : j ∉ (Finset.univ : Finset (Fin K)).erase j := by simp
+  have hin : insert j ((Finset.univ : Finset (Fin K)).erase j) = Finset.univ :=
+    Finset.insert_erase (Finset.mem_univ j)
+  have h := pair_adjacent_amplitude_sum
+    ((Finset.univ : Finset (Fin K)).erase j) j hj a
+  rw [hin] at h
+  simpa only [pairedAmplitude_product, Finset.card_univ, Fintype.card_fin] using h
+
+/-- Exact mean of the excited occupation n_j=2 on subsets containing j. -/
+theorem pairedOccupation_mean {N K : ℕ} (a : ℝ) (j : Fin K) :
+    (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset,
+      (pairedAmplitude a S)^2 * (pairedOccupation N K S (some j) : ℝ)) =
+      2*a^2/(1+a^2) := by
+  classical
+  let T := (Finset.univ : Finset (Fin K)).erase j
+  have hj : j ∉ T := by simp [T]
+  have hin : insert j T = Finset.univ := Finset.insert_erase (Finset.mem_univ j)
+  let f (S : Finset (Fin K)) : ℝ :=
+    (pairedAmplitude a S)^2 * (pairedOccupation N K S (some j) : ℝ)
+  change (∑ S ∈ (Finset.univ : Finset (Fin K)).powerset, f S) = _
+  rw [← hin, Finset.sum_powerset_insert hj]
+  have hz : (∑ S ∈ T.powerset, f S) = 0 := by
+    apply Finset.sum_eq_zero
+    intro S hS
+    have hnot : j ∉ S := fun h => hj ((Finset.mem_powerset.mp hS) h)
+    simp [f, pairedOccupation, hnot]
+  rw [hz, zero_add]
+  have hterm (S : Finset (Fin K)) :
+      f (insert j S) = 2 * (pairedAmplitude a (insert j S))^2 := by
+    simp [f, pairedOccupation]
+    ring
+  simp_rw [hterm, ← Finset.mul_sum, pairedAmplitude_sq]
+  have h := pair_insert_weight T j hj a
+  rw [hin] at h
+  simp only [Finset.card_univ, Fintype.card_fin] at h
+  rw [h]
+  ring
+
+end PC000597
+
+#print axioms PC000597.linearTensor_product_integrable
+#print axioms PC000597.occupationVector_product_integrable
+#print axioms PC000597.pairedSpatialState_normalized
+#print axioms PC000597.pairedAmplitude_product
+#print axioms PC000597.pairedAmplitude_adjacent_sum
+#print axioms PC000597.pairedOccupation_mean
