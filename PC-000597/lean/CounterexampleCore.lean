@@ -4636,6 +4636,8 @@ theorem integral_pair_affine_dilation (F : Position × Position → ℝ)
     (c : Position) (L : ℝ) (hL : 0 < L) :
     (∫ z : Position × Position, F (L • (z.1-c),L • (z.2-c)) ∂(volume.prod volume)) =
       (L^6)⁻¹ * ∫ z : Position × Position, F z ∂(volume.prod volume) := by
+  letI : Measure.IsAddHaarMeasure (volume : Measure (Position × Position)) :=
+    Measure.prod.instIsAddHaarMeasure _ _
   let G (z : Position × Position) := F (L • z)
   change (∫ z : Position × Position, G (z-(c,c))) =
     (L^6)⁻¹ * ∫ z : Position × Position, F z
@@ -4667,9 +4669,10 @@ theorem scaledOrbital_norm (v : Position → ℝ) (c : Position) (L : ℝ)
     (∫ x, (scaledOrbital v c L x)^2) = 1 := by
   unfold scaledOrbital
   simp_rw [mul_pow]
-  rw [integral_const_mul,integral_position_affine_dilation _ c L hL,hv]
-  rw [mul_pow,Real.sq_sqrt hL.le]
-  field_simp [ne_of_gt hL]
+  rw [integral_const_mul]
+  have h := integral_position_affine_dilation (fun x : Position => (v x)^2) c L hL
+  rw [h,hv,Real.sq_sqrt hL.le]
+  field_simp [ne_of_gt hL] <;> ring
 
 theorem scaledOrbital_zero_mean (v : Position → ℝ) (c : Position) (L : ℝ)
     (hL : 0 < L) (hv : (∫ x, v x) = 0) :
@@ -4699,11 +4702,11 @@ theorem scaledOrbital_coulomb (v : Position → ℝ) (c : Position) (L : ℝ)
     calc
       _ = (L^3 * ‖z.1-z.2‖⁻¹) *
           (v (L • (z.1-c)) * v (L • (z.2-c))) := by rw [← hmul]; ring
-      _ = _ := by field_simp [ne_of_gt hL]; ring
+      _ = _ := by field_simp [ne_of_gt hL] <;> ring
   unfold coulombBilinear
   simp_rw [he]
   rw [integral_const_mul,integral_pair_affine_dilation F c L hL]
-  change L^4 * ((L^6)⁻¹ * coulombBilinear v v) = _
+  change L^4 * ((L^6)⁻¹ * coulombBilinear v v) = (L^2)⁻¹ * coulombBilinear v v
   field_simp [ne_of_gt hL] <;> ring
 
 end PC000597
