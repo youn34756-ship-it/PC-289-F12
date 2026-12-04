@@ -3792,3 +3792,125 @@ end PC000597
 #print axioms PC000597.pairedPairScaled_excited_const
 #print axioms PC000597.pairedExcitedOnlySum_const
 #print axioms PC000597.pairedExcitedOnlySum_tendsto
+
+namespace PC000597
+
+/-- The finite scalar expression for the continuous-background Coulomb
+    energy. Its equality to the actual configuration integral is proved
+    separately, using the one- and two-body reductions. -/
+def pairedBackgroundScalar (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ) : ℝ :=
+  pairedTwoBodyScaledSum N K a u W / 2 -
+    ((N+2 : ℕ) : ℝ) * (∑ r : Option (Fin K),
+      pairedSingleMean (N+2) K a r * twoBodyOrbitalMatrix u W none r none r) +
+    ((N+2 : ℕ) : ℝ)^2/2 * twoBodyOrbitalMatrix u W none none none none
+
+theorem pairedBackgroundScalar_decomposition (N K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) (hN : 2*K ≤ N+2) :
+    pairedBackgroundScalar N K a u W =
+      pairedCondensateBackground (N+2) K a *
+        twoBodyOrbitalMatrix u W none none none none/2 +
+      (∑ j : Fin K, pairedMixedBackground (N+2) K a j *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) +
+      (∑ j : Fin K,
+        (pairedDiagonalSum (N+2) K a none (some j) +
+          pairedExcitationSum (N+2) K a j) *
+          twoBodyOrbitalMatrix u W none (some j) (some j) none) +
+      pairedExcitedOnlySum N K a u W/2 := by
+  unfold pairedBackgroundScalar
+  rw [pairedTwoBodyScaledSum_decomposition N K a u W hW hN,Fintype.sum_option]
+  unfold pairedCondensateBackground pairedMixedBackground
+  simp_rw [add_mul,sub_mul,Finset.sum_add_distrib,Finset.sum_sub_distrib]
+  have h : (∑ j : Fin K, ((N+2 : ℕ) : ℝ) *
+      pairedSingleMean (N+2) K a (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j)) =
+      ((N+2 : ℕ) : ℝ) * ∑ j : Fin K, pairedSingleMean (N+2) K a (some j) *
+        twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+    rw [Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  rw [h]
+  ring
+
+/-- The full finite-mode Coulomb energy limit, including the subtraction
+    of the continuous background and every four-index interaction channel.
+    This is equation (9) of the working proof, at the reduced-matrix level. -/
+theorem pairedBackgroundScalar_tendsto (K : ℕ) (a : ℝ)
+    (u : Option (Fin K) → Position → ℝ) (W : Position × Position → ℝ)
+    (hW : ∀ z, W z.swap = W z) :
+    Tendsto (fun N : ℕ => pairedBackgroundScalar N K a u W / ((N+2 : ℕ) : ℝ))
+      atTop (𝓝 (-(twoBodyOrbitalMatrix u W none none none none)/2 -
+        ((Real.sqrt 2*a-2*a^2)/(1+a^2)) *
+          ∑ j : Fin K, twoBodyOrbitalMatrix u W none (some j) (some j) none)) := by
+  let D := twoBodyOrbitalMatrix u W none none none none
+  let d (j : Fin K) := twoBodyOrbitalMatrix u W none (some j) none (some j)
+  let X (j : Fin K) := twoBodyOrbitalMatrix u W none (some j) (some j) none
+  let β := (Real.sqrt 2*a-2*a^2)/(1+a^2)
+  have h₀ : Tendsto (fun N : ℕ =>
+      (pairedCondensateBackground (N+2) K a / ((N+2 : ℕ) : ℝ))*D/2)
+      atTop (𝓝 (-D/2)) := by
+    have h := (pairedCondensateBackground_tendsto K a).comp (tendsto_add_atTop_nat 2)
+    simpa only [neg_mul,one_mul] using (h.mul (tendsto_const_nhds (x := D))).div_const 2
+  have hd (j : Fin K) : Tendsto (fun N : ℕ =>
+      (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
+      atTop (𝓝 0) := by
+    have h := (pairedMixedBackground_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    simpa only [zero_mul] using h.mul (tendsto_const_nhds (x := d j))
+  have hs : Tendsto (fun N : ℕ =>
+      ∑ j : Fin K, (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ))*d j)
+      atTop (𝓝 0) := by
+    simpa only [Finset.sum_const_zero] using tendsto_finsetSum Finset.univ (fun j _ => hd j)
+  have hx (j : Fin K) : Tendsto (fun N : ℕ =>
+      (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+       pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ))*X j)
+      atTop (𝓝 (-β*X j)) := by
+    have h₁ := (pairedDiagonalSum_condensate_excited_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    have h₂ := (pairedExcitationSum_tendsto K a j).comp (tendsto_add_atTop_nat 2)
+    have he : 2*a^2/(1+a^2)+(-Real.sqrt 2*a/(1+a^2)) = -β := by
+      dsimp [β]
+      ring
+    rw [← he]
+    exact (h₁.add h₂).mul (tendsto_const_nhds (x := X j))
+  have hxs : Tendsto (fun N : ℕ => ∑ j : Fin K,
+      (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+       pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ))*X j)
+      atTop (𝓝 (-β*∑ j, X j)) := by
+    rw [Finset.mul_sum]
+    exact tendsto_finsetSum Finset.univ (fun j _ => hx j)
+  have hrest : Tendsto (fun N : ℕ => pairedExcitedOnlySum N K a u W /
+      ((N+2 : ℕ) : ℝ)/2) atTop (𝓝 0) := by
+    simpa using (pairedExcitedOnlySum_tendsto K a u W).div_const 2
+  have h := ((h₀.add hs).add hxs).add hrest
+  simp only [add_zero] at h
+  change Tendsto _ atTop (𝓝 (-D/2-β*∑ j, X j))
+  rw [sub_eq_add_neg, ← neg_mul]
+  apply h.congr'
+  filter_upwards [eventually_ge_atTop (2*K)] with N hN
+  rw [pairedBackgroundScalar_decomposition N K a u W hW (by omega)]
+  simp only [add_div,Finset.sum_div]
+  dsimp [D,d,X]
+  have hd' : (∑ j : Fin K, pairedMixedBackground (N+2) K a j *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) / ((N+2 : ℕ) : ℝ)) =
+      ∑ j : Fin K, (pairedMixedBackground (N+2) K a j / ((N+2 : ℕ) : ℝ)) *
+      twoBodyOrbitalMatrix u W none (some j) none (some j) := by
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  have hx' : (∑ j : Fin K,
+      (pairedDiagonalSum (N+2) K a none (some j)+pairedExcitationSum (N+2) K a j) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none / ((N+2 : ℕ) : ℝ)) =
+      ∑ j : Fin K, (pairedDiagonalSum (N+2) K a none (some j)/((N+2 : ℕ) : ℝ) +
+        pairedExcitationSum (N+2) K a j/((N+2 : ℕ) : ℝ)) *
+        twoBodyOrbitalMatrix u W none (some j) (some j) none := by
+    apply Finset.sum_congr rfl
+    intro j _
+    ring
+  rw [hd',hx']
+  ring
+
+end PC000597
+
+#print axioms PC000597.pairedBackgroundScalar_decomposition
+#print axioms PC000597.pairedBackgroundScalar_tendsto
