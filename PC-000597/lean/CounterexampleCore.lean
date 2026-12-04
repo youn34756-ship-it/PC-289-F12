@@ -4387,7 +4387,11 @@ theorem pairedSpatialState_onebody_energy (N K : ℕ) (a : ℝ)
     simpa only [he] using h
   rw [symmetric_onebody_energy φ V (pairedSpatialState_symmetric _ _ _ _) h₀]
   have h := pairedHeadState_overlap N K a u (fun r y => V y * u r y) u hN hi hv ho
-  simpa only [← show pairedCoeff (N+2) K a = c from rfl,he,φ,Nat.add_assoc] using h
+  change ((N+2 : ℕ) : ℝ) *
+      (∫ x : Configuration (N+2), headState u (fun r y => V y * u r y) c x *
+        headState u u c x) = _ at h
+  simp_rw [he] at h
+  exact h
 
 /-- Potential of a normalized condensate density, with the actual pair kernel. -/
 def condensatePotential (u : Position → ℝ) (W : Position × Position → ℝ)
@@ -4406,7 +4410,9 @@ theorem condensatePotential_matrix {ι : Type*}
   have h (y : Position) :
       (∫ x : Position, F (x,y)) =
         (condensatePotential (u r) W y * u s y) * u t y := by
-    unfold F condensatePotential
+    change (∫ x : Position, (W (x,y) * (u r x * u r x)) *
+      (u s y * u t y)) = _
+    unfold condensatePotential
     rw [integral_mul_const]
     ring
   constructor
