@@ -139,7 +139,7 @@ namespace PC000597
 def spinSign {N : ℕ} (s : SpinConfiguration N N) : ℂ := by
   classical
   exact if h : Function.Bijective s then
-    (↑((Equiv.ofBijective s h).sign : ℤ) : ℂ)
+    (↑(Equiv.Perm.sign (Equiv.ofBijective s h) : ℤ) : ℂ)
   else 0
 
 theorem spinSign_comp {N : ℕ} (s : SpinConfiguration N N)
@@ -167,7 +167,7 @@ theorem spinSign_comp {N : ℕ} (s : SpinConfiguration N N)
     simp [Units.val_mul, Int.cast_mul, mul_comm]
   · have hsc : ¬ Function.Bijective (s ∘ σ) :=
       fun h => hs (hbij.mp h)
-    simp [spinSign, hs, hsc]
+    simp only [spinSign, dif_neg hs, dif_neg hsc, mul_zero]
 
 theorem spinSign_id (N : ℕ) :
     spinSign (fun i : Fin N => i) = 1 := by
@@ -217,7 +217,7 @@ theorem spin_factor_positive (N : ℕ) :
     0 < (1 : ℝ) := zero_lt_one
     _ = ‖spinSign (fun i : Fin N => i)‖^2 := by simp [spinSign_id]
     _ ≤ ∑ s : SpinConfiguration N N, ‖spinSign s‖^2 :=
-      Finset.single_le_sum (fun _ _ => sq_nonneg _)
+      Finset.single_le_sum (f := fun s : SpinConfiguration N N => ‖spinSign s‖ ^ 2) (fun _ _ => sq_nonneg _)
         (Finset.mem_univ (fun i : Fin N => i))
 
 end PC000597
