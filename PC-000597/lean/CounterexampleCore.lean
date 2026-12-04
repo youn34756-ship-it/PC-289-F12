@@ -630,3 +630,149 @@ end PC000597
 #print axioms PC000597.nuclearLaw_integral_one
 #print axioms PC000597.nuclearLaw_integral_pair
 #print axioms PC000597.nuclear_self_energy_correction
+
+namespace PC000597
+
+/-- Actual spatial tensor wave function, not an abstract vector of occupation
+    coefficients. The orbitals are real; complexification is used at the spin lift. -/
+def orbitalTensor {N : ℕ} {ι : Type*} (u : ι → Position → ℝ)
+    (a : Fin N → ι) (x : Configuration N) : ℝ :=
+  ∏ i, u (a i) (x i)
+
+/-- Exact matrix element of two unsymmetrized spatial product wave functions. -/
+theorem orbitalTensor_overlap {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι) :
+    (∫ x, orbitalTensor u a x * orbitalTensor u b x) =
+      ∏ i, ∫ y, u (a i) y * u (b i) y := by
+  simp_rw [orbitalTensor, ← Finset.prod_mul_distrib]
+  exact integral_fintype_prod_volume_eq_prod _
+
+/-- When the one-particle orbitals are orthonormal, the actual tensor
+    wave functions have Kronecker-delta Gram matrix. -/
+theorem orbitalTensor_orthonormal {N : ℕ} {ι : Type*} [DecidableEq ι]
+    (u : ι → Position → ℝ)
+    (horth : ∀ j k, (∫ y, u j y * u k y) = if j = k then 1 else 0)
+    (a b : Fin N → ι) :
+    (∫ x, orbitalTensor u a x * orbitalTensor u b x) =
+      if a = b then 1 else 0 := by
+  classical
+  rw [orbitalTensor_overlap]
+  simp_rw [horth]
+  by_cases h : a = b
+  · subst b
+    simp
+  · have hne : ∃ i, a i ≠ b i := by
+      by_contra! hn
+      exact h (funext hn)
+    obtain ⟨i,hi⟩ := hne
+    rw [if_neg h]
+    exact Finset.prod_eq_zero (Finset.mem_univ i) (if_neg hi)
+
+/-- The product wave functions and their pair overlaps are integrable under
+    the explicit one-body integrability hypotheses. -/
+theorem orbitalTensor_product_integrable {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι)
+    (h : ∀ j k, Integrable (fun y => u j y * u k y) volume) :
+    Integrable (fun x => orbitalTensor u a x * orbitalTensor u b x) volume := by
+  simp_rw [orbitalTensor, ← Finset.prod_mul_distrib]
+  exact Integrable.fintype_prod (fun i => h (a i) (b i))
+
+/-- A one-body potential inserted at a specified electron coordinate has a
+    factored matrix element, with no abstract Fock-space assumptions. -/
+theorem orbitalTensor_onebody {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a b : Fin N → ι) (i : Fin N)
+    (V : Position → ℝ) :
+    (∫ x, (V (x i)) * orbitalTensor u a x * orbitalTensor u b x) =
+      ∏ j, ∫ y, (if j = i then V y else 1) * (u (a j) y * u (b j) y) := by
+  let f : (Fin N) → Position → ℝ := fun j y =>
+    (if j = i then V y else 1) * (u (a j) y * u (b j) y)
+  have he (x : Configuration N) :
+      V (x i) * orbitalTensor u a x * orbitalTensor u b x =
+        ∏ j, f j (x j) := by
+    simp only [f, Finset.prod_mul_distrib, orbitalTensor]
+    have hv : (∏ j : Fin N, if j = i then V (x j) else 1) = V (x i) := by
+      classical
+      rw [Finset.prod_eq_single i]
+      · simp
+      · intro j _ hj
+        simp [hj]
+      · simp
+    rw [hv]
+    ring
+  simp_rw [he]
+  exact integral_fintype_prod_volume_eq_prod f
+
+/-- Symmetrized actual tensor wave function. We keep the permutation sum
+    unnormalized until the occupation multiplicity has been calculated. -/
+def symmetrizedTensor {N : ℕ} {ι : Type*} (u : ι → Position → ℝ)
+    (a : Fin N → ι) (x : Configuration N) : ℝ :=
+  ∑ σ : Equiv.Perm (Fin N), ∏ i, u (a i) (x (σ i))
+
+theorem symmetrizedTensor_symmetric {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    symmetrizedTensor u a (x ∘ τ) = symmetrizedTensor u a x := by
+  unfold symmetrizedTensor
+  let F : Equiv.Perm (Fin N) → ℝ :=
+    fun σ => ∏ i, u (a i) (x (σ i))
+  change (∑ σ, F (τ * σ)) = ∑ σ, F σ
+  exact Equiv.sum_comp (Equiv.mulLeft τ) F
+
+/-- Finite superpositions of symmetrized tensors are genuine symmetric
+    spatial wave functions. -/
+def tensorSuperposition {N : ℕ} {ι κ : Type*} (u : ι → Position → ℝ)
+    (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (x : Configuration N) : ℝ :=
+  ∑ j ∈ s, c j * symmetrizedTensor u (a j) x
+
+theorem tensorSuperposition_symmetric {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (τ : Equiv.Perm (Fin N)) (x : Configuration N) :
+    tensorSuperposition u s a c (x ∘ τ) = tensorSuperposition u s a c x := by
+  simp only [tensorSuperposition, symmetrizedTensor_symmetric]
+
+/-- The concrete spatial tensor superposition embeds into the official
+    antisymmetric wave-function space. -/
+theorem tensorSuperposition_spin_antisymmetric {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ) :
+    antisymmetric (spinLift (fun x => (tensorSuperposition u s a c x : ℂ))) := by
+  apply spinLift_antisymmetric
+  intro τ x
+  rw [tensorSuperposition_symmetric]
+
+/-- Smoothness of the explicit products, permutation sums and superpositions. -/
+theorem orbitalTensor_contDiff {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (orbitalTensor u a) := by
+  unfold orbitalTensor
+  fun_prop
+
+theorem symmetrizedTensor_contDiff {N : ℕ} {ι : Type*}
+    (u : ι → Position → ℝ) (a : Fin N → ι)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (symmetrizedTensor u a) := by
+  unfold symmetrizedTensor
+  fun_prop
+
+theorem tensorSuperposition_contDiff {N : ℕ} {ι κ : Type*}
+    (u : ι → Position → ℝ) (s : Finset κ) (a : κ → Fin N → ι) (c : κ → ℝ)
+    (hu : ∀ j, ContDiff ℝ ∞ (u j)) :
+    ContDiff ℝ ∞ (tensorSuperposition u s a c) := by
+  unfold tensorSuperposition
+  have h : ∀ j, ContDiff ℝ ∞ (symmetrizedTensor u (a j)) :=
+    fun j => symmetrizedTensor_contDiff u (a j) hu
+  fun_prop
+
+end PC000597
+
+#print axioms PC000597.orbitalTensor_overlap
+#print axioms PC000597.orbitalTensor_orthonormal
+#print axioms PC000597.orbitalTensor_product_integrable
+#print axioms PC000597.orbitalTensor_onebody
+#print axioms PC000597.symmetrizedTensor_symmetric
+#print axioms PC000597.tensorSuperposition_symmetric
+#print axioms PC000597.tensorSuperposition_spin_antisymmetric
+#print axioms PC000597.orbitalTensor_contDiff
+#print axioms PC000597.symmetrizedTensor_contDiff
+#print axioms PC000597.tensorSuperposition_contDiff
