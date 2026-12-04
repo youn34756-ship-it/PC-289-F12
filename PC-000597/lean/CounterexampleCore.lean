@@ -488,7 +488,7 @@ theorem pair_insert_weight {ι : Type*} [DecidableEq ι]
     rw [Finset.card_insert_of_notMem hnot, pow_succ, mul_comm]
   rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
   have h : 0 < 1+a^2 := by positivity
-  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)]
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)] <;> simp only [pow_succ] <;> ring
 
 /-- Unnormalized adjacent-pair amplitude product, with the denominator
     coming from the two square-root normalization factors in (2).
@@ -514,7 +514,7 @@ theorem pair_adjacent_amplitude_sum {ι : Type*} [DecidableEq ι]
       _ = _ := by rw [hsq]
   rw [← Finset.sum_div, he, Finset.card_insert_of_notMem hj, pow_succ]
   have h : 0 < 1+a^2 := by positivity
-  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)]
+  field_simp [ne_of_gt h, ne_of_gt (pow_pos h s.card)] <;> simp only [pow_succ] <;> ring
 
 end PC000597
 
