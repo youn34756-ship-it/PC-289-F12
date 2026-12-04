@@ -4470,7 +4470,10 @@ theorem pairedBackgroundEnergy_eq_scalar (N K : ℕ) (a : ℝ)
     coulomb_pair_locallyIntegrable L hL hu hz ho,
     pairedSpatialState_onebody_energy N K a u V hN hi
       (fun j k => (hV j k).1) ho]
-  simp_rw [(hV _ _).2]
+  have he (r : Option (Fin K)) :
+      (∫ y, (V y * u r y) * u r y) =
+        twoBodyOrbitalMatrix u coulombKernel none r none r := (hV r r).2
+  simp only [he]
 
 /-- Equation (9) of the working proof, now for the actual Coulomb integrals
     of the real paired wave function in the continuous background. -/
